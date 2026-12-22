@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
 import { TILE_FAMILIES, TILE_QUIZ } from '../engine/lessons';
 import { sound } from '../engine/sound';
@@ -49,6 +50,7 @@ export const Level1Tiles: React.FC<Level1TilesProps> = ({ onComplete, onNextLeve
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} className="animate-in">
+      <ConfettiBurst active={quizDone} />
       {/* Header Bar */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>

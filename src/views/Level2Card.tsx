@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
 import { COMPILED_CARD } from '../engine/card';
 import { CARD_CHECKS } from '../engine/lessons';
@@ -58,6 +59,7 @@ export const Level2Card: React.FC<Level2CardProps> = ({ onComplete, onNextLevel 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} className="animate-in">
+      <ConfettiBurst active={done} />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
           <span className="pill-tag" style={{ background: 'var(--gold-soft)', color: 'var(--gold-bright)', marginBottom: 6 }}>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
 import { PracticeCardPanel } from '../components/PracticeCardPanel';
 import {
@@ -298,7 +299,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           );
 
           if (prev.activeSeat === 0) {
-            sound.clack(1.18);
+            sound.draw();
             return {
               ...prev,
               seats: nextSeats,
@@ -695,7 +696,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
   };
 
   const handleMindyJokerExchange = (swap: JokerExchangeOption) => {
-    sound.mahJongg();
+    sound.jokerSwap();
     setUndoStack((prev) => [...prev.slice(-6), game]);
     setSelectedIds([]);
 
@@ -952,6 +953,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} className="animate-in">
+      <ConfettiBurst active={game.phase === 'finished' && game.winner?.seatIndex === 0} />
       {/* Top Table Control Strip */}
       <div className="felt-panel table-controls-bar">
         {/* Graduated Coach Mode Selector */}
@@ -1078,11 +1080,10 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           return (
             <div
               key={opp.seatIndex}
-              className="felt-panel opponent-card-pad"
+              className={`felt-panel opponent-card-pad ${isTurn ? 'turn-active-glow' : ''}`}
               style={{
                 padding: '10px 12px',
                 borderColor: isTurn ? 'var(--gold-bright)' : 'var(--felt-border)',
-                boxShadow: isTurn ? '0 0 0 2px rgba(245, 207, 123, 0.35)' : undefined,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: opp.exposures.length > 0 || xrayMode ? 6 : 2 }}>
@@ -1506,6 +1507,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 size="md"
                 selected={isSelected}
                 suggested={isCoachPick}
+                freshDraw={isNew}
                 badge={isCoachPick ? 'Coach' : isNew ? 'New' : undefined}
                 badgeTone={isCoachPick ? 'good' : 'gold'}
                 hintMatch={coachMode !== 'club' ? (discardAdvice?.topMatch || mindyMatches[0]) : null}
@@ -1530,7 +1532,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
-                  sound.select();
+                  sound.sortRiffle();
                   setSortMode((m) => (m === 'suit' ? 'number' : 'suit'));
                 }}
               >

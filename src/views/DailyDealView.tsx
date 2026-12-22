@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
 import { formatHandTokensText } from '../engine/card';
 import { evaluateAllHands, recommendCharlestonPass, recommendDiscard } from '../engine/evaluator';
@@ -129,6 +130,7 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} className="animate-in">
+      <ConfettiBurst active={Boolean(submitted && (isExactMatch || overlapCount >= 2))} />
       {/* Top Bar */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
@@ -169,7 +171,7 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
             type="button"
             className="btn btn-paper btn-sm"
             onClick={() => {
-              sound.select();
+              sound.sortRiffle();
               setSortMode((m) => (m === 'suit' ? 'number' : 'suit'));
             }}
           >

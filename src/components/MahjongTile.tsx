@@ -27,6 +27,7 @@ interface MahjongTileProps {
   dimmed?: boolean;
   badge?: string;
   badgeTone?: 'gold' | 'good';
+  freshDraw?: boolean;
   onClick?: () => void;
   disabled?: boolean;
   hintMatch?: HandMatch | null;
@@ -281,6 +282,7 @@ export const MahjongTile: React.FC<MahjongTileProps> = ({
   dimmed = false,
   badge,
   badgeTone = 'gold',
+  freshDraw = false,
   onClick,
   disabled = false,
   hintMatch,
@@ -512,6 +514,7 @@ export const MahjongTile: React.FC<MahjongTileProps> = ({
     suggested ? 'suggested' : '',
     danger ? 'danger-glow' : '',
     dimmed ? 'dimmed' : '',
+    freshDraw ? 'fresh-draw' : '',
   ]
     .filter(Boolean)
     .join(' ');

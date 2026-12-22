@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
 import { makeHandFromCodes, TABLE_DRILLS } from '../engine/lessons';
 import { sound } from '../engine/sound';
@@ -44,6 +45,7 @@ export const Level4Drills: React.FC<Level4DrillsProps> = ({ onComplete, onNextLe
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} className="animate-in">
+      <ConfettiBurst active={finished} />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
           <span className="pill-tag" style={{ background: 'var(--gold-soft)', color: 'var(--gold-bright)', marginBottom: 6 }}>

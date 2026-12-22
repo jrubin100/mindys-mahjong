@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
 import { formatHandTokensText } from '../engine/card';
 import { evaluateAllHands, recommendCharlestonPass } from '../engine/evaluator';
@@ -83,6 +84,7 @@ export const Level3Charleston: React.FC<Level3CharlestonProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} className="animate-in">
+      <ConfettiBurst active={checked && overlapCount >= 2} />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
           <span className="pill-tag" style={{ background: 'var(--gold-soft)', color: 'var(--gold-bright)', marginBottom: 6 }}>
@@ -122,7 +124,7 @@ export const Level3Charleston: React.FC<Level3CharlestonProps> = ({
             type="button"
             className="btn btn-paper btn-sm"
             onClick={() => {
-              sound.select();
+              sound.sortRiffle();
               setSortMode((m) => (m === 'suit' ? 'number' : 'suit'));
             }}
           >
