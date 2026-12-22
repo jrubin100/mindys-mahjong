@@ -1,0 +1,888 @@
+/* Mindy's Mah Jongg Table — Boutique Tabletop Design System */
+
+:root {
+  --felt-bg: #143d30;
+  --felt-center: #1e5946;
+  --felt-edge: #0d2b22;
+  --felt-surface: rgba(11, 36, 28, 0.56);
+  --felt-border: rgba(244, 232, 206, 0.16);
+  --felt-border-strong: rgba(244, 232, 206, 0.32);
+
+  --cream: #fcf8ee;
+  --cream-warm: #f5ecda;
+  --cream-deep: #e8dac0;
+  --ink: #1f2421;
+  --ink-muted: #525b55;
+
+  --gold: #e6b85c;
+  --gold-soft: rgba(230, 184, 92, 0.18);
+  --gold-bright: #f5cf7b;
+  --wood-top: #8f5c38;
+  --wood-mid: #6f4325;
+  --wood-dark: #4a2b16;
+
+  /* Authentic American Mah Jongg Card Colors */
+  --suit-dot: #1c5ea8;    /* Royal Blue / Dots */
+  --suit-bam: #1a7a4c;    /* Jade Green / Bams */
+  --suit-crak: #c53028;   /* Crimson Red / Craks */
+  --suit-wind: #252b31;   /* Charcoal Ink / Winds */
+  --suit-flower: #b84a6a; /* Rose Plum / Flowers */
+  --suit-joker: #7c3aed;  /* Royal Violet / Jokers */
+
+  --ok: #26915e;
+  --ok-bg: #e7f6ee;
+  --warn: #c77b18;
+  --warn-bg: #fdf3e3;
+  --danger: #c53028;
+  --danger-bg: #fcebeb;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --shadow-tile: 0 3px 0 #cfc1a4, 0 5px 10px rgba(0, 0, 0, 0.28);
+  --shadow-tile-lifted: 0 8px 0 #cfc1a4, 0 14px 24px rgba(0, 0, 0, 0.38);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.22);
+
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --text-scale: 1;
+}
+
+/* Alternate Tabletop Themes */
+[data-theme='walnut'] {
+  --felt-bg: #3b2619;
+  --felt-center: #533624;
+  --felt-edge: #26170e;
+  --felt-surface: rgba(34, 20, 12, 0.58);
+}
+
+[data-theme='navy'] {
+  --felt-bg: #14273d;
+  --felt-center: #1e3b5c;
+  --felt-edge: #0c1929;
+  --felt-surface: rgba(11, 23, 39, 0.58);
+}
+
+[data-text-size='large'] {
+  --text-scale: 1.15;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  font-size: calc(16px * var(--text-scale));
+  color: var(--cream);
+  background: radial-gradient(ellipse at 50% 25%, var(--felt-center) 0%, var(--felt-bg) 55%, var(--felt-edge) 100%);
+  background-attachment: fixed;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle woven felt texture overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.8) 1px, transparent 1px);
+  background-size: 16px 16px;
+  z-index: 0;
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+}
+
+h1, h2, h3, .serif {
+  font-family: var(--font-serif);
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+  transition: transform 0.14s ease, background-color 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+button:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+/* Shared Surface Cards */
+.paper-card {
+  background: var(--cream);
+  color: var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.felt-panel {
+  background: var(--felt-surface);
+  border: 1px solid var(--felt-border);
+  border-radius: var(--radius-md);
+  backdrop-filter: blur(8px);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  font-size: 0.96rem;
+  white-space: nowrap;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #f3cb74 0%, #dda744 100%);
+  color: #241a08;
+  box-shadow: 0 3px 0 #a87924, 0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.btn-emerald {
+  background: linear-gradient(180deg, #27885b 0%, #1b6944 100%);
+  color: #fff;
+  box-shadow: 0 3px 0 #10422a, 0 6px 14px rgba(0, 0, 0, 0.22);
+}
+
+.btn-emerald:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: rgba(252, 248, 238, 0.12);
+  color: var(--cream);
+  border: 1px solid var(--felt-border-strong);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: rgba(252, 248, 238, 0.2);
+}
+
+.btn-paper {
+  background: var(--cream-warm);
+  color: var(--ink);
+  border: 1px solid #d8cab0;
+}
+
+.btn-paper:hover:not(:disabled) {
+  background: #efe2c8;
+}
+
+.btn-danger {
+  background: linear-gradient(180deg, #d8433a 0%, #b42b23 100%);
+  color: #fff;
+  box-shadow: 0 3px 0 #7b1914;
+}
+
+.btn-sm {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.btn-lg {
+  min-height: 54px;
+  padding: 13px 28px;
+  font-size: 1.05rem;
+}
+
+/* Header Navigation */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(11, 35, 27, 0.86);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--felt-border);
+  padding: 10px 16px;
+}
+
+.app-header-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 4px 8px 4px 2px;
+  border-radius: 12px;
+}
+
+.brand-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.brand-title {
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--cream);
+  line-height: 1.1;
+}
+
+.brand-sub {
+  font-size: 0.72rem;
+  color: var(--gold-bright);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--felt-border);
+  color: var(--cream);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.icon-pill:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.icon-pill.active {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+/* Main Content Container */
+.page-wrap {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  flex: 1;
+}
+
+/* Wooden Mah Jongg Rack */
+.wood-rack {
+  position: relative;
+  background: linear-gradient(180deg, #9b663f 0%, #774928 45%, #57331a 100%);
+  border-radius: 16px;
+  padding: 12px 12px 16px;
+  box-shadow: inset 0 2px 3px rgba(255, 232, 198, 0.35), 0 10px 26px rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 224, 178, 0.25);
+}
+
+.wood-rack::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 5px;
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(34, 18, 8, 0.48);
+}
+
+/* Tile Grid — Desktop single row, Mobile clean 2-row grid */
+.tile-rack-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  align-items: flex-end;
+}
+
+/* Individual Tile Button */
+.mj-tile-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 10px;
+  background: transparent;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.15s ease;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.mj-tile-btn.interactive:hover:not(:disabled) {
+  transform: translateY(-6px);
+}
+
+.mj-tile-btn.selected {
+  transform: translateY(-13px) !important;
+}
+
+.mj-tile-btn.selected .mj-tile-frame {
+  box-shadow: 0 0 0 3px var(--gold-bright), var(--shadow-tile-lifted);
+}
+
+.mj-tile-btn.suggested .mj-tile-frame {
+  box-shadow: 0 0 0 3px #4cd995, var(--shadow-tile);
+}
+
+.mj-tile-btn.danger-glow .mj-tile-frame {
+  box-shadow: 0 0 0 3px #f1665e, var(--shadow-tile);
+}
+
+.mj-tile-btn.dimmed {
+  opacity: 0.48;
+}
+
+.mj-tile-frame {
+  display: block;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fdfaf2;
+  box-shadow: var(--shadow-tile);
+  border: 1px solid #dfd3ba;
+  pointer-events: none;
+}
+
+.mj-tile-frame svg {
+  display: block;
+  pointer-events: none;
+}
+
+.mj-tile-badge {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  background: var(--gold);
+  color: #241a08;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.mj-tile-badge.good {
+  background: #36c27c;
+  color: #072617;
+}
+
+/* Coach Tip Banner (Clean, calm, zero-clutter visual whisper) */
+.coach-whisper {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--cream);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  border-left: 5px solid var(--gold);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.coach-whisper.success {
+  border-left-color: var(--ok);
+  background: #f3fbf7;
+}
+
+.coach-whisper.warning {
+  border-left-color: var(--warn);
+  background: #fff9ef;
+}
+
+.coach-whisper.danger {
+  border-left-color: var(--danger);
+  background: #fff4f4;
+}
+
+.coach-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1d6448 0%, #134431 100%);
+  color: var(--gold-bright);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
+}
+
+/* Practice Card Styling */
+.card-line-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: rgba(255, 255, 255, 0.65);
+  transition: background 0.15s ease, border-color 0.15s ease;
+  text-align: left;
+  width: 100%;
+}
+
+.card-line-row:hover {
+  background: #ffffff;
+  border-color: #d9cbb0;
+}
+
+.card-line-row.pinned {
+  background: #fff9e8;
+  border-color: var(--gold);
+}
+
+.card-line-row.hot {
+  background: #eefaf3;
+  border-color: #77cfa0;
+}
+
+.card-token {
+  font-family: 'Plus Jakarta Sans', monospace;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  font-size: 0.96rem;
+}
+
+.card-token.color-blue { color: var(--suit-dot); }
+.card-token.color-green { color: var(--suit-bam); }
+.card-token.color-red { color: var(--suit-crak); }
+.card-token.color-ink { color: var(--suit-wind); }
+.card-token.color-rose { color: var(--suit-flower); }
+
+.pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.pill-x { background: #e8f4ee; color: #16653e; }
+.pill-c { background: #f4eaf8; color: #6c2ca8; }
+.pill-pts { background: #efe8d8; color: #5b4a2b; }
+.pill-match { background: #1e7a4e; color: #fff; }
+.pill-ready { background: #d4941e; color: #fff; animation: pulseSoft 1.6s infinite; }
+
+@keyframes pulseSoft {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-in {
+  animation: fadeSlideUp 0.25s ease-out;
+}
+
+/* Plain-English Hover Popover (Guide Mode) */
+.smart-hint-popover {
+  position: fixed;
+  z-index: 120;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+  background: #fffdf8;
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 11px 14px;
+  border: 2px solid var(--gold);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+  animation: fadeHintIn 0.14s ease-out;
+}
+
+@keyframes fadeHintIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.smart-hint-title {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: #154532;
+  margin-bottom: 3px;
+}
+
+.smart-hint-body {
+  font-size: 0.85rem;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+.smart-hint-status {
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.smart-hint-status.tone-good {
+  background: #e7f6ee;
+  color: #145c38;
+}
+
+.smart-hint-status.tone-warn {
+  background: #fdf2e0;
+  color: #8f530a;
+}
+
+.smart-hint-status.tone-neutral {
+  background: #f2ece0;
+  color: #4b524d;
+}
+
+/* Mobile & Selection Plain-English Tile Whisper Strip */
+.tile-whisper-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 13px;
+  background: rgba(252, 248, 238, 0.96);
+  color: var(--ink);
+  border-left: 4px solid var(--gold);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-size: 0.88rem;
+}
+
+/* Modal / Drawer Overlay */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 20, 15, 0.72);
+  backdrop-filter: blur(4px);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 680px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: var(--cream);
+  color: var(--ink);
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  padding: 22px;
+  animation: fadeSlideUp 0.2s ease-out;
+}
+
+/* Live Table Responsive Layouts */
+.table-controls-bar {
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.opponents-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.opponents-grid.xray-expanded {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.guided-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.discard-pool-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+
+.table-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.show-mobile-only {
+  display: none;
+}
+
+.home-hero-tiles {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 0 1 auto;
+}
+
+/* Responsive Utilities */
+@media (max-width: 720px) {
+  .page-wrap {
+    padding: 8px 8px 20px;
+  }
+
+  .app-header {
+    padding: 6px 8px;
+  }
+
+  .app-header-inner {
+    gap: 6px;
+  }
+
+  .brand-btn {
+    min-width: 0;
+    gap: 6px;
+    padding: 2px;
+  }
+
+  .brand-btn svg {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .header-controls {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .icon-pill {
+    min-height: 36px;
+    min-width: 34px;
+    padding: 0 8px;
+    font-size: 0.78rem;
+  }
+
+  .hide-mobile {
+    display: none !important;
+  }
+
+  .show-mobile-only {
+    display: inline !important;
+  }
+
+  .table-note-text {
+    font-size: 0.84rem !important;
+  }
+
+  .tile-whisper-bar {
+    padding: 6px 10px;
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+
+  .coach-mode-row,
+  .table-tools-row {
+    width: 100%;
+    flex-wrap: nowrap !important;
+    justify-content: space-between;
+  }
+
+  .coach-mode-row > span,
+  .table-tools-row > span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .coach-mode-row .btn,
+  .table-tools-row .icon-pill {
+    width: 100%;
+    min-height: 34px;
+    padding: 4px 6px;
+    justify-content: center;
+  }
+
+  .btn {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .btn-lg {
+    min-height: 48px;
+    padding: 10px 18px;
+    font-size: 0.98rem;
+  }
+
+  /* Mobile-First Compact Live Table: Fits Opponents + Table + Rack + Action on ONE phone screen! */
+  .table-controls-bar {
+    padding: 7px 9px;
+    gap: 6px;
+  }
+
+  .opponents-grid {
+    gap: 6px;
+  }
+
+  .opponents-grid.xray-expanded {
+    grid-template-columns: 1fr;
+  }
+
+  .opponent-card-pad {
+    padding: 7px 8px !important;
+  }
+
+  .opponent-wind-label {
+    display: none;
+  }
+
+  .guided-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .guided-backup-card {
+    display: none !important;
+  }
+
+  .discard-pool-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-height: none;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .wood-rack {
+    padding: 8px 4px 12px;
+    border-radius: 14px;
+  }
+
+  .tile-rack-grid {
+    gap: 4px;
+  }
+
+  /* Crisp 7-per-row tile rack sizing on phones (7 x 46px incl. border + 6 x 4px = 346px, fits 390px cleanly!) */
+  .tile-rack-grid .mj-tile-frame svg {
+    width: 44px !important;
+    height: 60px !important;
+  }
+
+  .table-action-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .table-action-primary {
+    width: 100%;
+    justify-content: stretch !important;
+  }
+
+  .table-action-primary .btn-primary {
+    flex: 1;
+  }
+
+  .table-action-utils {
+    justify-content: center;
+  }
+
+  .show-mobile-only {
+  display: none;
+}
+
+.home-hero-tiles {
+    display: none;
+  }
+
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-sheet {
+    border-radius: 22px 22px 0 0;
+    max-height: 86dvh;
+    padding: 18px 14px 28px;
+  }
+}
