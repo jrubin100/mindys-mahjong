@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { useProfile } from '../context/ProfileContext';
 import { buildSyncShareUrl, formatSyncCodeDisplay } from '../engine/sync';
 import { sound } from '../engine/sound';
-import { Check, Cloud, CloudOff, Copy, Link2, Smartphone, UserPlus, X } from 'lucide-react';
+import { Check, Cloud, CloudOff, Copy, Link2, LogOut, Smartphone, UserPlus, X } from 'lucide-react';
 
 interface SyncDevicesModalProps {
   onClose: () => void;
@@ -16,6 +16,7 @@ export const SyncDevicesModal: React.FC<SyncDevicesModalProps> = ({ onClose }) =
     updateName,
     linkWithSyncCode,
     startFreshProfile,
+    signOut,
   } = useProfile();
 
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -226,15 +227,32 @@ export const SyncDevicesModal: React.FC<SyncDevicesModalProps> = ({ onClose }) =
             </div>
           </form>
 
-          {/* Start Fresh Profile for Another Person */}
-          <div style={{ borderTop: '1px solid #e3d6bc', paddingTop: 10 }}>
+          {/* Sign Out / Switch Player */}
+          <div style={{ borderTop: '1px solid #e3d6bc', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
+                Your progress stays safely saved under <strong>{displayCode}</strong>.
+              </div>
+              <button
+                type="button"
+                className="btn btn-paper btn-sm"
+                onClick={() => {
+                  sound.select();
+                  onClose();
+                  signOut();
+                }}
+              >
+                <LogOut size={15} /> Sign Out / Switch Player
+              </button>
+            </div>
+
             {!showNewPlayer ? (
               <button
                 type="button"
                 onClick={() => setShowNewPlayer(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-muted)' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', fontWeight: 600, color: 'var(--ink-muted)' }}
               >
-                <UserPlus size={15} /> Sharing this device with a friend? Start a separate profile
+                <UserPlus size={14} /> Or quickly create a fresh profile for a friend
               </button>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

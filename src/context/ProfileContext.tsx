@@ -94,6 +94,7 @@ interface ProfileContextValue {
   saveLiveGameJson: (json: string) => void;
   linkWithSyncCode: (rawCode: string) => Promise<{ ok: boolean; message: string }>;
   startFreshProfile: (name: string) => void;
+  signOut: () => void;
 }
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -342,6 +343,29 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [persistLocal, scheduleCloudPush]
   );
 
+  const signOut = useCallback(() => {
+    try {
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+      localStorage.removeItem(ONBOARDED_KEY);
+    } catch {
+      // ignore
+    }
+    const blank = sanitizeProfileForCloud({
+      ...createDefaultProfile(),
+      name: 'Mindy',
+      completedLevels: [],
+      dailySolved: [],
+      passportSections: [],
+      savedGameJson: '',
+      syncCode: generateFriendlyCode(),
+      updatedAt: Date.now(),
+    });
+    latestUpdatedAtRef.current = blank.updatedAt;
+    setProfile(blank);
+    setNeedsWelcome(true);
+    setSyncBanner(null);
+  }, []);
+
   return (
     <ProfileContext.Provider
       value={{
@@ -360,6 +384,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveLiveGameJson,
         linkWithSyncCode,
         startFreshProfile,
+        signOut,
       }}
     >
       {children}

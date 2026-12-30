@@ -3,6 +3,7 @@ import { MobileGuideModal } from './components/MobileGuideModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SyncDevicesModal } from './components/SyncDevicesModal';
 import { WelcomeModal } from './components/WelcomeModal';
+import { WHATS_NEW_V2_KEY, WhatsNewModal } from './components/WhatsNewModal';
 import { GuideModeProvider, SmartHint } from './context/GuideModeContext';
 import { ProfileProvider, useProfile } from './context/ProfileContext';
 import { sound } from './engine/sound';
@@ -35,6 +36,13 @@ const AppShell: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(WHATS_NEW_V2_KEY) !== 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const prefs = profile.prefs;
 
@@ -273,6 +281,13 @@ const AppShell: React.FC = () => {
 
       {needsWelcome && <WelcomeModal />}
 
+      {!needsWelcome && whatsNewOpen && (
+        <WhatsNewModal
+          onClose={() => setWhatsNewOpen(false)}
+          onOpenSync={() => setSyncOpen(true)}
+        />
+      )}
+
       {syncOpen && <SyncDevicesModal onClose={() => setSyncOpen(false)} />}
 
       {guideOpen && <MobileGuideModal onClose={() => setGuideOpen(false)} />}
@@ -286,6 +301,7 @@ const AppShell: React.FC = () => {
           soundOn={prefs.soundOn}
           onToggleSound={() => updatePrefs({ soundOn: !prefs.soundOn })}
           onOpenSync={() => setSyncOpen(true)}
+          onOpenWhatsNew={() => setWhatsNewOpen(true)}
           onClose={() => setSettingsOpen(false)}
         />
       )}

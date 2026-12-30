@@ -3,7 +3,7 @@ import { useProfile } from '../context/ProfileContext';
 import { getSavedGeminiKey, saveGeminiKey } from '../engine/geminiCoach';
 import { sound } from '../engine/sound';
 import { TableDifficulty, TableTheme } from '../engine/sync';
-import { Check, Cloud, KeyRound, X } from 'lucide-react';
+import { Check, Cloud, KeyRound, Sparkles, X } from 'lucide-react';
 
 export type { TableTheme };
 
@@ -15,6 +15,7 @@ interface SettingsModalProps {
   soundOn: boolean;
   onToggleSound: () => void;
   onOpenSync: () => void;
+  onOpenWhatsNew?: () => void;
   onClose: () => void;
 }
 
@@ -26,6 +27,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   soundOn,
   onToggleSound,
   onOpenSync,
+  onOpenWhatsNew,
   onClose,
 }) => {
   const { profile, updatePrefs } = useProfile();
@@ -181,6 +183,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {soundOn ? 'Sound On' : 'Muted'}
             </button>
           </div>
+
+          {onOpenWhatsNew && (
+            <button
+              type="button"
+              className="btn btn-paper"
+              onClick={() => {
+                sound.select();
+                onClose();
+                onOpenWhatsNew();
+              }}
+              style={{ width: '100%' }}
+            >
+              <Sparkles size={16} color="#b8821c" /> View What's New in Version 2.0
+            </button>
+          )}
 
           {/* Optional Gemini Key (tucked neatly out of the way) */}
           <div style={{ borderTop: '1px solid #e3d6bc', paddingTop: 12 }}>
