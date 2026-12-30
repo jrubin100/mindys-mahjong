@@ -1419,9 +1419,10 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           <SmartHint
             title="The Wall"
             text="The remaining face-down tiles to draw. If it reaches 0 before anyone wins, the round ends in a friendly Wall Game."
+            tapToExplain
           >
             <span className="pill-tag" style={{ background: 'rgba(255,255,255,0.12)', color: '#e6f3ec', flexShrink: 0 }}>
-              Wall: {game.wall.length}
+              Wall: {game.wall.length} ?
             </span>
           </SmartHint>
         </div>
@@ -1738,8 +1739,20 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         </div>
       )}
 
-      {/* ========== PLAIN-ENGLISH TILE WHISPER BAR ========== */}
-      {hintsEnabled && inspectedTile && game.phase !== 'finished' && (() => {
+      {/* ========== PLAIN-ENGLISH TILE WHISPER BAR (ALWAYS VISIBLE WHEN HINTS ON!) ========== */}
+      {hintsEnabled && game.phase !== 'finished' && (() => {
+        if (!inspectedTile) {
+          return (
+            <div className="tile-whisper-bar" style={{ background: 'rgba(252, 248, 238, 0.88)', padding: '6px 11px', fontSize: '0.82rem' }}>
+              <span className="show-mobile-only">
+                💡 <strong>Tap any tile</strong> below to see what it is &amp; if it fits your hand (tap <strong>?</strong> up top for button guide).
+              </span>
+              <span className="hide-mobile">
+                💡 <strong>Hover or click any tile</strong> below for a plain-English explanation and live hand match.
+              </span>
+            </div>
+          );
+        }
         const info = describeTilePlainEnglish(
           inspectedTile,
           coachMode !== 'club' ? (discardAdvice?.topMatch || guidedTopTwo[0] || playerMatches[0]) : null,

@@ -117,6 +117,7 @@ export const PracticeCardPanel: React.FC<PracticeCardPanelProps> = ({
                         ? 'Concealed: You must draw your own tiles and keep them hidden — you can only call a discard if it is your very last winning tile for Mah Jongg!'
                         : 'Exposed: You are allowed to call discards from opponents to build Pungs (3), Kongs (4), or Quints (5) on top of your rack.'
                     }
+                    tapToExplain
                   >
                     <span className={`pill-tag ${hand.concealed ? 'pill-c' : 'pill-x'}`}>
                       {hand.concealed ? '(C)' : '(X)'}
@@ -125,6 +126,7 @@ export const PracticeCardPanel: React.FC<PracticeCardPanelProps> = ({
                   <SmartHint
                     title={`${hand.points} Points`}
                     text="Standard hands pay 25 points. Harder concealed or Quint hands pay 30 to 50 points!"
+                    tapToExplain
                   >
                     <span className="pill-tag pill-pts">{hand.points}</span>
                   </SmartHint>

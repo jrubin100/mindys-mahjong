@@ -119,10 +119,11 @@ interface SmartHintProps {
   children: React.ReactNode;
   disabled?: boolean;
   inline?: boolean;
+  tapToExplain?: boolean; // Enables tap-to-open tooltip on phones for non-interactive badges like (X), (C), Wall!
 }
 
 /**
- * Viewport-aware plain-English hover tooltip (active when Guide Mode / Hints is On).
+ * Viewport-aware plain-English hover tooltip (and optional tap-to-explain on phones!).
  * Uses a React portal so it is never clipped by overflow containers or wooden racks.
  */
 export const SmartHint: React.FC<SmartHintProps> = ({
@@ -133,6 +134,7 @@ export const SmartHint: React.FC<SmartHintProps> = ({
   children,
   disabled = false,
   inline = true,
+  tapToExplain = false,
 }) => {
   const { hintsEnabled } = useGuideMode();
   const [open, setOpen] = useState(false);
@@ -140,28 +142,29 @@ export const SmartHint: React.FC<SmartHintProps> = ({
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const delayRef = useRef<number | null>(null);
 
+  const computeAndOpen = () => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const cardWidth = 280;
+    const margin = 12;
+    const rawLeft = rect.left + rect.width / 2 - cardWidth / 2;
+    const clampedLeft = Math.max(
+      margin,
+      Math.min(rawLeft, window.innerWidth - cardWidth - margin)
+    );
+    const showBelow = rect.top < 155;
+    const top = showBelow ? rect.bottom + 10 : rect.top - 10;
+    setCoords({ left: clampedLeft, top, below: showBelow });
+    setOpen(true);
+  };
+
   const show = () => {
     if (!hintsEnabled || disabled) return;
-    // Ignore hover popup on pure touch taps (phones use the dedicated Tile Whisper Bar)
     if (typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches) {
       return;
     }
     if (delayRef.current) window.clearTimeout(delayRef.current);
-    delayRef.current = window.setTimeout(() => {
-      if (!triggerRef.current) return;
-      const rect = triggerRef.current.getBoundingClientRect();
-      const cardWidth = 280;
-      const margin = 12;
-      const rawLeft = rect.left + rect.width / 2 - cardWidth / 2;
-      const clampedLeft = Math.max(
-        margin,
-        Math.min(rawLeft, window.innerWidth - cardWidth - margin)
-      );
-      const showBelow = rect.top < 155;
-      const top = showBelow ? rect.bottom + 10 : rect.top - 10;
-      setCoords({ left: clampedLeft, top, below: showBelow });
-      setOpen(true);
-    }, 140);
+    delayRef.current = window.setTimeout(computeAndOpen, 140);
   };
 
   const hide = () => {
@@ -171,6 +174,28 @@ export const SmartHint: React.FC<SmartHintProps> = ({
     }
     setOpen(false);
   };
+
+  const handleTapExplain = (e: React.MouseEvent) => {
+    if (!tapToExplain || !hintsEnabled || disabled) return;
+    e.stopPropagation();
+    if (open) {
+      hide();
+    } else {
+      computeAndOpen();
+    }
+  };
+
+  useEffect(() => {
+    if (!open || !tapToExplain) return;
+    const dismiss = () => setOpen(false);
+    const t = window.setTimeout(() => {
+      window.addEventListener('click', dismiss, { once: true });
+    }, 50);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('click', dismiss);
+    };
+  }, [open, tapToExplain]);
 
   useEffect(() => {
     return () => {
@@ -183,8 +208,13 @@ export const SmartHint: React.FC<SmartHintProps> = ({
       ref={triggerRef}
       onMouseEnter={show}
       onMouseLeave={hide}
-      onMouseDown={hide}
-      style={{ display: inline ? 'inline-flex' : 'block', maxWidth: '100%' }}
+      onMouseDown={tapToExplain ? undefined : hide}
+      onClick={tapToExplain ? handleTapExplain : undefined}
+      style={{
+        display: inline ? 'inline-flex' : 'block',
+        maxWidth: '100%',
+        cursor: tapToExplain && hintsEnabled ? 'help' : undefined,
+      }}
     >
       {children}
       {open &&

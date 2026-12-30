@@ -207,9 +207,20 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
         )}
 
         {/* Tile Whisper Bar for mobile tap hints */}
-        {hintsEnabled && selectedIds.length > 0 && (() => {
-          const lastTile = puzzle.hand.find((t) => t.id === selectedIds[selectedIds.length - 1]);
-          if (!lastTile) return null;
+        {hintsEnabled && (() => {
+          const lastTile =
+            selectedIds.length > 0
+              ? puzzle.hand.find((t) => t.id === selectedIds[selectedIds.length - 1])
+              : null;
+          if (!lastTile) {
+            return (
+              <div className="tile-whisper-bar" style={{ boxShadow: 'none', background: '#f7f2e5', fontSize: '0.84rem' }}>
+                <div>
+                  💡 <strong>Tap any tile</strong> on your rack to see its suit, partner Dragon &amp; plain-English tip!
+                </div>
+              </div>
+            );
+          }
           const info = describeTilePlainEnglish(lastTile, submitted ? topHands[0] : null);
           return (
             <div className="tile-whisper-bar animate-in" style={{ boxShadow: 'none', background: '#f7f2e5' }}>

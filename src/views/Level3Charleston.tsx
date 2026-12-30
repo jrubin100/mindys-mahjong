@@ -168,10 +168,21 @@ export const Level3Charleston: React.FC<Level3CharlestonProps> = ({
           </div>
         )}
 
-        {/* Plain-English Tile Whisper Bar (great on phones!) */}
-        {hintsEnabled && selectedIds.length > 0 && (() => {
-          const lastTile = hand.find((t) => t.id === selectedIds[selectedIds.length - 1]);
-          if (!lastTile) return null;
+        {/* Plain-English Tile Whisper Bar (always visible on phones when Hints On!) */}
+        {hintsEnabled && (() => {
+          const lastTile =
+            selectedIds.length > 0
+              ? hand.find((t) => t.id === selectedIds[selectedIds.length - 1])
+              : null;
+          if (!lastTile) {
+            return (
+              <div className="tile-whisper-bar" style={{ boxShadow: 'none', background: '#f7f2e5', fontSize: '0.84rem' }}>
+                <div>
+                  💡 <strong>Tap any tile</strong> below to see what it is and whether it helps your top pattern!
+                </div>
+              </div>
+            );
+          }
           const info = describeTilePlainEnglish(lastTile, topHands[0]);
           return (
             <div className="tile-whisper-bar animate-in" style={{ boxShadow: 'none', background: '#f7f2e5' }}>
