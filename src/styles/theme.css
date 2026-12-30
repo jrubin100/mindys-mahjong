@@ -961,3 +961,9 @@ button:focus-visible, [tabindex]:focus-visible {
     padding: 18px 14px calc(28px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+@media (max-width: 460px) {
+  .hide-narrow-phone {
+    display: none !important;
+  }
+}

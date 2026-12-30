@@ -1,8 +1,11 @@
 import React from 'react';
 import { MahjongTile } from '../components/MahjongTile';
+import { useProfile } from '../context/ProfileContext';
+import { CARD_SECTIONS } from '../engine/card';
+import { formatSyncCodeDisplay } from '../engine/sync';
 import { makeTileFromCode } from '../engine/tiles';
 import { sound } from '../engine/sound';
-import { Calendar, CheckCircle2, Play, Sparkles } from 'lucide-react';
+import { Award, Calendar, CheckCircle2, Cloud, Play, Sparkles, Wand2 } from 'lucide-react';
 
 export type AppRoute =
   | 'home'
@@ -10,15 +13,20 @@ export type AppRoute =
   | 'level2'
   | 'level3'
   | 'level4'
+  | 'level5'
+  | 'level6'
+  | 'level7'
   | 'table'
-  | 'daily';
+  | 'daily'
+  | 'passport'
+  | 'helper';
 
 interface HomeViewProps {
-  completedLevels: string[];
   onNavigate: (route: AppRoute) => void;
+  onOpenSync: () => void;
 }
 
-const PATH_ITEMS: {
+const FOUNDATIONS: {
   id: string;
   route: AppRoute;
   step: string;
@@ -47,7 +55,7 @@ const PATH_ITEMS: {
     route: 'level3',
     step: 'Level 3',
     title: 'Master the Charleston',
-    desc: 'Practice the Right–Across–Left pass and learn to spot winning clusters fast.',
+    desc: 'Practice the Right–Across–Left pass and spot winning clusters fast.',
     sampleCode: 'flower',
   },
   {
@@ -55,22 +63,61 @@ const PATH_ITEMS: {
     route: 'level4',
     step: 'Level 4',
     title: '30-Second Table Moments',
-    desc: 'Calling discards, free Joker Exchanges, reading opponents & smart pivots.',
+    desc: 'Calling discards, free Joker Exchanges, reading racks & dead-tile pivots.',
     sampleCode: 'joker',
+  },
+];
+
+const CLUB_MASTERY: {
+  id: string;
+  route: AppRoute;
+  step: string;
+  title: string;
+  desc: string;
+  sampleCode: string;
+}[] = [
+  {
+    id: 'level5',
+    route: 'level5',
+    step: 'Level 5 · New',
+    title: 'Full Charleston Masterclass',
+    desc: '2nd Charleston, Blind Pass, Courtesy Pass & knowing when to call "Stop!"',
+    sampleCode: 'dot-2',
+  },
+  {
+    id: 'level6',
+    route: 'level6',
+    step: 'Level 6 · New',
+    title: 'Advanced Club Tactics',
+    desc: 'Wall Game defense, 2-way waits, holding exposures & mid-game escape pivots.',
+    sampleCode: 'dragon-red',
+  },
+  {
+    id: 'level7',
+    route: 'level7',
+    step: 'Level 7 · New',
+    title: 'Quick-Fire Pattern Arcade',
+    desc: 'Endless "Spot the Winning Tile" & "Pattern Sprint" speed games!',
+    sampleCode: 'crak-6',
   },
   {
     id: 'table',
     route: 'table',
-    step: 'Level 5',
+    step: 'Live Table',
     title: 'Live 4-Player Table',
-    desc: 'Play full American Mah Jongg with Bea, Ruth & Evelyn — Guided to Club Mode!',
+    desc: 'Full Charleston, 4-Hand Match scoring & Friendly → Club → Sharks play!',
     sampleCode: 'dot-1',
   },
 ];
 
-export const HomeView: React.FC<HomeViewProps> = ({ completedLevels, onNavigate }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenSync }) => {
+  const { profile, syncStatus } = useProfile();
+  const completedLevels = profile.completedLevels;
+  const hasSavedGame = Boolean(profile.savedGameJson);
+
+  const allLevels = [...FOUNDATIONS, ...CLUB_MASTERY];
   const nextRecommended =
-    PATH_ITEMS.find((p) => !completedLevels.includes(p.id)) || PATH_ITEMS[4];
+    allLevels.find((p) => !completedLevels.includes(p.id)) || CLUB_MASTERY[3];
 
   const go = (route: AppRoute) => {
     sound.clack(1.1);
@@ -78,12 +125,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ completedLevels, onNavigate 
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }} className="animate-in">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} className="animate-in">
       {/* Hero Greeting Card */}
       <div
         className="felt-panel"
         style={{
-          padding: 'clamp(20px, 4vw, 34px)',
+          padding: 'clamp(18px, 4vw, 32px)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -94,45 +141,67 @@ export const HomeView: React.FC<HomeViewProps> = ({ completedLevels, onNavigate 
           border: '1px solid rgba(230, 184, 92, 0.28)',
         }}
       >
-        <div style={{ flex: '1 1 320px', maxWidth: 620 }}>
-          <span
-            className="pill-tag"
-            style={{ background: 'var(--gold-soft)', color: 'var(--gold-bright)', marginBottom: 10 }}
-          >
-            American Mah Jongg · Built for Mindy
-          </span>
-          <h1 style={{ fontSize: 'clamp(1.8rem, 4.4vw, 2.7rem)', lineHeight: 1.14, marginBottom: 10 }}>
-            Welcome to the table, Mindy.
+        <div style={{ flex: '1 1 320px', maxWidth: 640 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+            <span className="pill-tag" style={{ background: 'var(--gold-soft)', color: 'var(--gold-bright)' }}>
+              American Mah Jongg · {profile.name}'s Table
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                sound.select();
+                onOpenSync();
+              }}
+              className="pill-tag"
+              style={{
+                background: 'rgba(54, 194, 124, 0.16)',
+                color: '#9cf0c3',
+                border: '1px solid rgba(54, 194, 124, 0.35)',
+              }}
+            >
+              <Cloud size={12} /> Sync Code: {formatSyncCodeDisplay(profile.syncCode)}
+              {syncStatus === 'synced' ? ' ✓' : ''}
+            </button>
+          </div>
+
+          <h1 style={{ fontSize: 'clamp(1.75rem, 4.4vw, 2.6rem)', lineHeight: 1.14, marginBottom: 10 }}>
+            Welcome to the table, {profile.name}.
           </h1>
-          <p style={{ margin: '0 0 18px', color: '#d7e8df', fontSize: '1.03rem', maxWidth: 540 }}>
-            No timers, no stress, and zero guesswork. Start from Day One or jump straight into any lesson or live game whenever you feel ready.
-          </p>
-          <p style={{ margin: '0 0 20px', color: '#f3d796', fontSize: '0.88rem', fontWeight: 600 }}>
-            💡 Tip: Hover over any tile or button for a plain-English explanation (toggle <strong>Hints</strong> anytime up top).
+          <p style={{ margin: '0 0 18px', color: '#d7e8df', fontSize: '1rem', maxWidth: 550 }}>
+            Everything auto-saves across your phone and computer. Pick up right where you left off, try the new Club Mastery levels, or play a live hand!
           </p>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-lg"
-              onClick={() => go(nextRecommended.route)}
-            >
-              <Play size={18} fill="currentColor" />{' '}
-              {completedLevels.length === 0
-                ? 'Start Level 1: Meet the Tiles'
-                : `Continue: ${nextRecommended.title}`}
-            </button>
+            {hasSavedGame ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                onClick={() => go('table')}
+              >
+                <Play size={18} fill="currentColor" /> Resume Your Hand in Progress →
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                onClick={() => go(nextRecommended.route)}
+              >
+                <Play size={18} fill="currentColor" />{' '}
+                {completedLevels.length === 0
+                  ? 'Start Level 1: Meet the Tiles'
+                  : `Next Up: ${nextRecommended.title}`}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-lg"
               onClick={() => go('table')}
             >
-              Jump to Live Table
+              {hasSavedGame ? 'Live 4-Player Table' : 'Jump to Live Table'}
             </button>
           </div>
         </div>
 
-        {/* Decorative Mini Fan of Authentic Tiles (shown on tablet/desktop) */}
         <div className="home-hero-tiles">
           <div style={{ transform: 'rotate(-6deg)' }}>
             <MahjongTile tile={makeTileFromCode('bam-1', 'h1')} size="md" />
@@ -146,66 +215,98 @@ export const HomeView: React.FC<HomeViewProps> = ({ completedLevels, onNavigate 
         </div>
       </div>
 
-      {/* Featured Daily Deal Banner */}
-      <button
-        type="button"
-        onClick={() => go('daily')}
-        className="paper-card"
-        style={{
-          padding: '18px 22px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 14,
-          textAlign: 'left',
-          background: 'linear-gradient(135deg, #fffdf7 0%, #f6edd8 100%)',
-          border: '2px solid rgba(230, 184, 92, 0.55)',
-          width: '100%',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 280px' }}>
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 16,
-              background: 'linear-gradient(135deg, #e6b85c 0%, #c88e28 100%)',
-              color: '#241a08',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Calendar size={26} />
+      {/* 3 Quick-Access Everyday Cards: Daily Deal, Card Passport, Hand Helper */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+        <button
+          type="button"
+          onClick={() => go('daily')}
+          className="paper-card"
+          style={{
+            padding: '16px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            textAlign: 'left',
+            background: 'linear-gradient(135deg, #fffdf7 0%, #f6edd8 100%)',
+            border: '2px solid rgba(230, 184, 92, 0.55)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="pill-tag" style={{ background: '#f5dfaa', color: '#6b4709' }}>
+              <Calendar size={12} /> Daily Puzzle
+            </span>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#8d6214' }}>
+              {profile.dailySolved.length} solved
+            </span>
           </div>
-          <div>
-            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#8d6214', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              2-Minute Daily Puzzle
-            </div>
-            <h2 style={{ fontSize: '1.3rem', color: 'var(--ink)' }}>Mindy's Daily Deal</h2>
-            <p style={{ margin: '2px 0 0', fontSize: '0.9rem', color: 'var(--ink-muted)' }}>
-              One fresh Charleston or Discard puzzle every day — sharpen your eye like a daily crossword!
-            </p>
-          </div>
-        </div>
-        <span className="btn btn-emerald btn-sm">
-          <Sparkles size={15} /> Play Today's Deal →
-        </span>
-      </button>
+          <h3 style={{ fontSize: '1.2rem', color: 'var(--ink)' }}>{profile.name}'s Daily Deal</h3>
+          <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
+            One fresh 2-minute Charleston or Discard puzzle every day!
+          </p>
+        </button>
 
-      {/* The 5-Level Graduation Path */}
+        <button
+          type="button"
+          onClick={() => go('passport')}
+          className="paper-card"
+          style={{
+            padding: '16px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            textAlign: 'left',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="pill-tag pill-x">
+              <Award size={12} /> Stamp Book
+            </span>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1a7a4c' }}>
+              {profile.passportSections.length} / {CARD_SECTIONS.length} stamps
+            </span>
+          </div>
+          <h3 style={{ fontSize: '1.2rem', color: 'var(--ink)' }}>Card Mastery Passport</h3>
+          <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
+            Collect gold stamps for winning all 9 Card sections & track your stats!
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => go('helper')}
+          className="paper-card"
+          style={{
+            padding: '16px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            textAlign: 'left',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="pill-tag pill-c">
+              <Wand2 size={12} /> Real-Table Tool
+            </span>
+            <Sparkles size={16} color="#7c3aed" />
+          </div>
+          <h3 style={{ fontSize: '1.2rem', color: 'var(--ink)' }}>Hand Helper Sandbox</h3>
+          <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
+            Tap in any real-life hand from your table or book to get instant Coach advice!
+          </p>
+        </button>
+      </div>
+
+      {/* Club & Mastery Track (NEW!) */}
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
-          <h2 style={{ fontSize: '1.45rem' }}>Your Learning Path</h2>
-          <span style={{ fontSize: '0.88rem', color: '#cde2d8' }}>
-            Every level is open — go in order or skip ahead anytime!
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+          <h2 style={{ fontSize: '1.4rem' }}>Club & Mastery Track</h2>
+          <span style={{ fontSize: '0.85rem', color: '#f3d796', fontWeight: 600 }}>
+            New intermediate & shark modes!
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
-          {PATH_ITEMS.map((item) => {
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 12 }}>
+          {CLUB_MASTERY.map((item) => {
             const done = completedLevels.includes(item.id);
             return (
               <button
@@ -213,14 +314,48 @@ export const HomeView: React.FC<HomeViewProps> = ({ completedLevels, onNavigate 
                 type="button"
                 onClick={() => go(item.route)}
                 className="paper-card"
-                style={{
-                  padding: 18,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 14,
-                  textAlign: 'left',
-                  position: 'relative',
-                }}
+                style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left' }}
+              >
+                <MahjongTile tile={makeTileFromCode(item.sampleCode, item.id)} size="sm" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                    <span className="pill-tag pill-c">{item.step}</span>
+                    {done && (
+                      <span className="pill-tag pill-x">
+                        <CheckCircle2 size={12} /> Done
+                      </span>
+                    )}
+                  </div>
+                  <h3 style={{ fontSize: '1.12rem', color: 'var(--ink)', marginBottom: 3 }}>{item.title}</h3>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-muted)', lineHeight: 1.38 }}>
+                    {item.desc}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Foundations Track (Levels 1–4) */}
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+          <h2 style={{ fontSize: '1.4rem' }}>Foundations (Day One)</h2>
+          <span style={{ fontSize: '0.85rem', color: '#cde2d8' }}>
+            Revisit or skip ahead anytime
+          </span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 12 }}>
+          {FOUNDATIONS.map((item) => {
+            const done = completedLevels.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => go(item.route)}
+                className="paper-card"
+                style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left' }}
               >
                 <MahjongTile tile={makeTileFromCode(item.sampleCode, item.id)} size="sm" />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -232,10 +367,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ completedLevels, onNavigate 
                       </span>
                     )}
                   </div>
-                  <h3 style={{ fontSize: '1.15rem', color: 'var(--ink)', marginBottom: 3 }}>
-                    {item.title}
-                  </h3>
-                  <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                  <h3 style={{ fontSize: '1.12rem', color: 'var(--ink)', marginBottom: 3 }}>{item.title}</h3>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-muted)', lineHeight: 1.38 }}>
                     {item.desc}
                   </p>
                 </div>

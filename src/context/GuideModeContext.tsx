@@ -15,8 +15,12 @@ const GuideModeContext = createContext<GuideModeContextValue>({
 
 const HINTS_KEY = 'mindy_mj_hints_on';
 
-export const GuideModeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [hintsEnabled, setHintsEnabled] = useState<boolean>(() => {
+export const GuideModeProvider: React.FC<{
+  children: React.ReactNode;
+  value?: boolean;
+  onToggle?: () => void;
+}> = ({ children, value, onToggle }) => {
+  const [localHints, setLocalHints] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(HINTS_KEY);
       return saved === null ? true : saved === 'true';
@@ -24,6 +28,8 @@ export const GuideModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return true;
     }
   });
+
+  const hintsEnabled = value !== undefined ? value : localHints;
 
   useEffect(() => {
     try {
@@ -33,7 +39,10 @@ export const GuideModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [hintsEnabled]);
 
-  const toggleHints = () => setHintsEnabled((v) => !v);
+  const toggleHints = () => {
+    if (onToggle) onToggle();
+    else setLocalHints((v) => !v);
+  };
 
   return (
     <GuideModeContext.Provider value={{ hintsEnabled, toggleHints }}>

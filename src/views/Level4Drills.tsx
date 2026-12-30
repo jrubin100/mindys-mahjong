@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
+import { useProfile } from '../context/ProfileContext';
 import { makeHandFromCodes, TABLE_DRILLS } from '../engine/lessons';
 import { sound } from '../engine/sound';
 import { makeTileFromCode } from '../engine/tiles';
@@ -12,6 +13,7 @@ interface Level4DrillsProps {
 }
 
 export const Level4Drills: React.FC<Level4DrillsProps> = ({ onComplete, onNextLevel }) => {
+  const { profile } = useProfile();
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [score, setScore] = useState(0);
@@ -229,7 +231,7 @@ export const Level4Drills: React.FC<Level4DrillsProps> = ({ onComplete, onNextLe
                 <div className="coach-avatar">M</div>
                 <div>
                   <div style={{ fontWeight: 700, marginBottom: 3 }}>
-                    {picked === drill.correctId ? 'Sharp call, Mindy!' : 'Great learning moment:'}
+                    {picked === drill.correctId ? `Sharp call, ${profile.name}!` : 'Great learning moment:'}
                   </div>
                   <div style={{ marginBottom: 8 }}>{drill.coachAnswer}</div>
                   <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#1b6340', background: 'rgba(38, 145, 94, 0.1)', padding: '6px 10px', borderRadius: 8 }}>

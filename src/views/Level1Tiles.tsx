@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
+import { useProfile } from '../context/ProfileContext';
 import { TILE_FAMILIES, TILE_QUIZ } from '../engine/lessons';
 import { sound } from '../engine/sound';
 import { makeTileFromCode, tileDisplayName } from '../engine/tiles';
@@ -12,6 +13,7 @@ interface Level1TilesProps {
 }
 
 export const Level1Tiles: React.FC<Level1TilesProps> = ({ onComplete, onNextLevel }) => {
+  const { profile } = useProfile();
   const [mode, setMode] = useState<'explore' | 'quiz'>('explore');
   const [familyIdx, setFamilyIdx] = useState(0);
   const [inspectedTile, setInspectedTile] = useState<string | null>(null);
@@ -205,7 +207,7 @@ export const Level1Tiles: React.FC<Level1TilesProps> = ({ onComplete, onNextLeve
         <div className="paper-card" style={{ padding: 28, textAlign: 'center' }}>
           <CheckCircle2 size={54} color="var(--ok)" style={{ marginBottom: 10 }} />
           <h2 style={{ fontSize: '1.7rem', marginBottom: 6 }}>
-            Nicely done, Mindy! ({score} / {TILE_QUIZ.length})
+            Nicely done, {profile.name}! ({score} / {TILE_QUIZ.length})
           </h2>
           <p style={{ color: 'var(--ink-muted)', maxWidth: 500, margin: '0 auto 20px' }}>
             You know the suits, the 1-Bam Bird, the suit-Dragon partners, Soap as zero, and the Golden Rule of Jokers. You are ready to decode the Card!

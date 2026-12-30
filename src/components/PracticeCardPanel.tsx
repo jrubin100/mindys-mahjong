@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SmartHint } from '../context/GuideModeContext';
+import { useProfile } from '../context/ProfileContext';
 import { CARD_SECTIONS, CardSection, PRACTICE_CARD } from '../engine/card';
 import { HandMatch } from '../engine/evaluator';
 import { Star, X } from 'lucide-react';
@@ -19,6 +20,7 @@ export const PracticeCardPanel: React.FC<PracticeCardPanelProps> = ({
   onClose,
   compact = false,
 }) => {
+  const { profile } = useProfile();
   const [selectedSection, setSelectedSection] = useState<'Best' | CardSection>(
     matches.length > 0 ? 'Best' : '2026'
   );
@@ -35,7 +37,7 @@ export const PracticeCardPanel: React.FC<PracticeCardPanelProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <div>
           <h3 style={{ fontSize: compact ? '1.15rem' : '1.35rem', color: 'var(--ink)' }}>
-            Mindy's 2026 Practice Card
+            {profile.name}'s 2026 Practice Card
           </h3>
           <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
             Colors = different suits · <strong>(X)</strong> Exposed · <strong>(C)</strong> Concealed

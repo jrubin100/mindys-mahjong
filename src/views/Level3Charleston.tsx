@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
+import { describeTilePlainEnglish, useGuideMode } from '../context/GuideModeContext';
 import { formatHandTokensText } from '../engine/card';
 import { evaluateAllHands, recommendCharlestonPass } from '../engine/evaluator';
 import { CHARLESTON_DEALS, makeHandFromCodes } from '../engine/lessons';
@@ -17,6 +18,7 @@ export const Level3Charleston: React.FC<Level3CharlestonProps> = ({
   onComplete,
   onNextLevel,
 }) => {
+  const { hintsEnabled } = useGuideMode();
   const [dealIdx, setDealIdx] = useState(0);
   const [hand, setHand] = useState<Tile[]>(() => makeHandFromCodes(CHARLESTON_DEALS[0].handCodes));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -165,6 +167,20 @@ export const Level3Charleston: React.FC<Level3CharlestonProps> = ({
             </div>
           </div>
         )}
+
+        {/* Plain-English Tile Whisper Bar (great on phones!) */}
+        {hintsEnabled && selectedIds.length > 0 && (() => {
+          const lastTile = hand.find((t) => t.id === selectedIds[selectedIds.length - 1]);
+          if (!lastTile) return null;
+          const info = describeTilePlainEnglish(lastTile, topHands[0]);
+          return (
+            <div className="tile-whisper-bar animate-in" style={{ boxShadow: 'none', background: '#f7f2e5' }}>
+              <div>
+                <strong style={{ color: '#154532' }}>{info.title}:</strong> {info.status || info.body}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Mindy's 13-Tile Wooden Rack */}
         <div className="wood-rack">

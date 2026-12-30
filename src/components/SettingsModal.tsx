@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { useProfile } from '../context/ProfileContext';
 import { getSavedGeminiKey, saveGeminiKey } from '../engine/geminiCoach';
 import { sound } from '../engine/sound';
-import { Check, KeyRound, X } from 'lucide-react';
+import { TableDifficulty, TableTheme } from '../engine/sync';
+import { Check, Cloud, KeyRound, X } from 'lucide-react';
 
-export type TableTheme = 'emerald' | 'walnut' | 'navy';
+export type { TableTheme };
 
 interface SettingsModalProps {
   theme: TableTheme;
@@ -12,6 +14,7 @@ interface SettingsModalProps {
   onToggleLargeText: () => void;
   soundOn: boolean;
   onToggleSound: () => void;
+  onOpenSync: () => void;
   onClose: () => void;
 }
 
@@ -22,8 +25,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleLargeText,
   soundOn,
   onToggleSound,
+  onOpenSync,
   onClose,
 }) => {
+  const { profile, updatePrefs } = useProfile();
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [apiKey, setApiKey] = useState(() => getSavedGeminiKey());
   const [savedNotice, setSavedNotice] = useState(false);
@@ -91,6 +96,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Table Opponent Strength */}
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: 8 }}>Live Table Opponent Strength</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {(
+                [
+                  { id: 'friendly', label: 'Friendly', sub: 'Relaxed pace' },
+                  { id: 'club', label: 'Club', sub: 'Balanced play' },
+                  { id: 'sharks', label: 'Sharks', sub: 'Sharp calls!' },
+                ] as { id: TableDifficulty; label: string; sub: string }[]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    sound.select();
+                    updatePrefs({ difficulty: opt.id });
+                  }}
+                  style={{
+                    padding: '9px 6px',
+                    borderRadius: 12,
+                    border: profile.prefs.difficulty === opt.id ? '2.5px solid var(--ok)' : '1.5px solid #d6c8ad',
+                    background: profile.prefs.difficulty === opt.id ? '#eef9f2' : 'var(--cream-warm)',
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <div>{opt.label}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 500 }}>{opt.sub}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Sync & Profile Shortcut */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', background: '#eef9f2', border: '1.5px solid #8fd1ae', borderRadius: 14 }}>
+            <div>
+              <div style={{ fontWeight: 700 }}>Sync Phone & Computer</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
+                Signed in as <strong>{profile.name}</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-emerald btn-sm"
+              onClick={() => {
+                sound.select();
+                onClose();
+                onOpenSync();
+              }}
+            >
+              <Cloud size={15} /> Sync Code
+            </button>
           </div>
 
           {/* Text Size & Sound */}

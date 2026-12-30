@@ -11,6 +11,11 @@ import {
   recommendCharlestonPass,
 } from './evaluator';
 import { generateDailyDeal } from './lessons';
+import {
+  formatSyncCodeDisplay,
+  generateFriendlyCode,
+  normalizeSyncCode,
+} from './sync';
 import { createFullDeck, makeTilesFromCodes } from './tiles';
 
 describe('American Mah Jongg Engine', () => {
@@ -169,5 +174,14 @@ describe('American Mah Jongg Engine', () => {
     const d2 = generateDailyDeal('2026-12-23');
     expect(d1a.hand.map((t) => t.code)).toEqual(d1b.hand.map((t) => t.code));
     expect(d1a.hand.map((t) => t.code)).not.toEqual(d2.hand.map((t) => t.code));
+  });
+
+  it('generates and normalizes friendly 2-word sync codes cleanly', () => {
+    const code = generateFriendlyCode();
+    expect(code).toMatch(/^[a-z]{3,12}-[a-z]{3,12}$/);
+    expect(normalizeSyncCode('  SUNNY   PEAR  ')).toBe('sunny-pear');
+    expect(normalizeSyncCode('mint-leaf')).toBe('mint-leaf');
+    expect(normalizeSyncCode('bad')).toBe('');
+    expect(formatSyncCodeDisplay('sunny-pear')).toBe('SUNNY PEAR');
   });
 });

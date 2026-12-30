@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { MahjongTile } from '../components/MahjongTile';
+import { describeTilePlainEnglish, useGuideMode } from '../context/GuideModeContext';
+import { useProfile } from '../context/ProfileContext';
 import { formatHandTokensText } from '../engine/card';
 import { evaluateAllHands, recommendCharlestonPass, recommendDiscard } from '../engine/evaluator';
 import { generateDailyDeal, getTodayDateKey } from '../engine/lessons';
@@ -13,31 +15,9 @@ interface DailyDealViewProps {
   onPlayTable: () => void;
 }
 
-const STREAK_KEY = 'mindy_mj_daily_solved';
-
-function getSolvedDates(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(STREAK_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function markDateSolved(dateKey: string): string[] {
-  const existing = getSolvedDates();
-  if (!existing.includes(dateKey)) {
-    const next = [...existing, dateKey];
-    try {
-      localStorage.setItem(STREAK_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    return next;
-  }
-  return existing;
-}
-
 export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTable }) => {
+  const { profile, markDailySolved } = useProfile();
+  const { hintsEnabled } = useGuideMode();
   const [dayOffset, setDayOffset] = useState(0); // 0 = today, -1 = yesterday, etc.
   const dateKey = useMemo(() => getTodayDateKey(dayOffset), [dayOffset]);
   const puzzle = useMemo(() => generateDailyDeal(dateKey), [dateKey]);
@@ -46,7 +26,7 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [jokerNote, setJokerNote] = useState(false);
-  const [solvedDates, setSolvedDates] = useState<string[]>(() => getSolvedDates());
+  const solvedDates = profile.dailySolved;
 
   const sortedHand = useMemo(
     () => (sortMode === 'suit' ? sortTilesBySuit(puzzle.hand) : sortTilesByNumber(puzzle.hand)),
@@ -102,7 +82,7 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
   const handleSubmit = () => {
     if (selectedIds.length !== requiredPicks) return;
     setSubmitted(true);
-    setSolvedDates(markDateSolved(dateKey));
+    markDailySolved(dateKey);
 
     if (puzzle.mode === 'charleston' && charlestonAdvice) {
       const overlap = selectedIds.filter((id) => charlestonAdvice.passTileIds.includes(id)).length;
@@ -135,7 +115,7 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
           <span className="pill-tag" style={{ background: 'var(--gold-soft)', color: 'var(--gold-bright)', marginBottom: 6 }}>
-            <Calendar size={13} /> Mindy's Daily Deal
+            <Calendar size={13} /> {profile.name}'s Daily Deal
           </span>
           <h1 style={{ fontSize: 'clamp(1.45rem, 3.5vw, 2.05rem)' }}>{puzzle.title}</h1>
         </div>
@@ -226,6 +206,20 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
           </div>
         )}
 
+        {/* Tile Whisper Bar for mobile tap hints */}
+        {hintsEnabled && selectedIds.length > 0 && (() => {
+          const lastTile = puzzle.hand.find((t) => t.id === selectedIds[selectedIds.length - 1]);
+          if (!lastTile) return null;
+          const info = describeTilePlainEnglish(lastTile, submitted ? topHands[0] : null);
+          return (
+            <div className="tile-whisper-bar animate-in" style={{ boxShadow: 'none', background: '#f7f2e5' }}>
+              <div>
+                <strong style={{ color: '#154532' }}>{info.title}:</strong> {info.status || info.body}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Rack */}
         <div className="wood-rack">
           <div className="tile-rack-grid">
@@ -276,7 +270,7 @@ export const DailyDealView: React.FC<DailyDealViewProps> = ({ onGoHome, onPlayTa
               <div>
                 <div style={{ fontWeight: 700, fontSize: '1.03rem', marginBottom: 4 }}>
                   {isExactMatch
-                    ? 'Perfection, Mindy! Exact match with Coach!'
+                    ? `Perfection, ${profile.name}! Exact match with Coach!`
                     : puzzle.mode === 'charleston' && overlapCount >= 2
                     ? `Terrific read! (${overlapCount} of 3 match Coach's top pass)`
                     : puzzle.mode === 'charleston'

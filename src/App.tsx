@@ -1,70 +1,49 @@
 import React, { useEffect, useState } from 'react';
-import { SettingsModal, TableTheme } from './components/SettingsModal';
-import { GuideModeProvider, SmartHint, useGuideMode } from './context/GuideModeContext';
+import { MobileGuideModal } from './components/MobileGuideModal';
+import { SettingsModal } from './components/SettingsModal';
+import { SyncDevicesModal } from './components/SyncDevicesModal';
+import { WelcomeModal } from './components/WelcomeModal';
+import { GuideModeProvider, SmartHint } from './context/GuideModeContext';
+import { ProfileProvider, useProfile } from './context/ProfileContext';
 import { sound } from './engine/sound';
 import { DailyDealView } from './views/DailyDealView';
+import { HandHelperView } from './views/HandHelperView';
 import { AppRoute, HomeView } from './views/HomeView';
 import { Level1Tiles } from './views/Level1Tiles';
 import { Level2Card } from './views/Level2Card';
 import { Level3Charleston } from './views/Level3Charleston';
 import { Level4Drills } from './views/Level4Drills';
+import { Level5CharlestonPro } from './views/Level5CharlestonPro';
+import { Level6ClubDrills } from './views/Level6ClubDrills';
+import { Level7Arcade } from './views/Level7Arcade';
 import { LiveTableView } from './views/LiveTableView';
-import { HelpCircle, Home, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
-
-const PROGRESS_KEY = 'mindy_mj_completed';
-const PREFS_KEY = 'mindy_mj_prefs';
-
-function loadCompleted(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function loadPrefs(): { theme: TableTheme; largeText: boolean; soundOn: boolean } {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    return {
-      theme: raw.theme || 'emerald',
-      largeText: Boolean(raw.largeText),
-      soundOn: raw.soundOn !== undefined ? Boolean(raw.soundOn) : true,
-    };
-  } catch {
-    return { theme: 'emerald', largeText: false, soundOn: true };
-  }
-}
+import { PassportView } from './views/PassportView';
+import { Cloud, HelpCircle, Home, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 
 const AppShell: React.FC = () => {
-  const { hintsEnabled, toggleHints } = useGuideMode();
+  const {
+    profile,
+    needsWelcome,
+    syncStatus,
+    syncBanner,
+    dismissSyncBanner,
+    updatePrefs,
+    markLevelComplete,
+  } = useProfile();
+
   const [route, setRoute] = useState<AppRoute>('home');
-  const [completed, setCompleted] = useState<string[]>(() => loadCompleted());
-  const [prefs, setPrefs] = useState(() => loadPrefs());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const prefs = profile.prefs;
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', prefs.theme);
     document.documentElement.setAttribute('data-text-size', prefs.largeText ? 'large' : 'normal');
+    document.title = `${profile.name}'s Mah Jongg Table`;
     sound.enabled = prefs.soundOn;
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    } catch {
-      // ignore
-    }
-  }, [prefs]);
-
-  const markComplete = (levelId: string) => {
-    setCompleted((prev) => {
-      if (prev.includes(levelId)) return prev;
-      const next = [...prev, levelId];
-      try {
-        localStorage.setItem(PROGRESS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  }, [prefs.theme, prefs.largeText, prefs.soundOn, profile.name]);
 
   const navigate = (next: AppRoute) => {
     setRoute(next);
@@ -72,7 +51,10 @@ const AppShell: React.FC = () => {
   };
 
   return (
-    <>
+    <GuideModeProvider
+      value={prefs.hintsEnabled}
+      onToggle={() => updatePrefs({ hintsEnabled: !prefs.hintsEnabled })}
+    >
       <header className="app-header">
         <div className="app-header-inner">
           <button
@@ -91,7 +73,7 @@ const AppShell: React.FC = () => {
               <circle cx="32" cy="29" r="3.5" fill="#fdfaf2" />
             </svg>
             <div>
-              <div className="brand-title">Mindy's Mah Jongg</div>
+              <div className="brand-title">{profile.name}'s Mah Jongg</div>
               <div className="brand-sub">American Mah Jongg Table</div>
             </div>
           </button>
@@ -113,48 +95,63 @@ const AppShell: React.FC = () => {
             )}
 
             <SmartHint
-              title="Plain-English Hover Hints"
-              text={
-                hintsEnabled
-                  ? 'Hints are ON! Hover over any tile, Card badge, or button to see what it means in plain English. Click to turn off.'
-                  : 'Click to turn Plain-English Hover Hints back on.'
-              }
+              title="Sync Phone & Computer"
+              text="View your simple 2-word Sync Code and QR code to keep your phone and computer synced automatically!"
             >
               <button
                 type="button"
-                className={`icon-pill ${hintsEnabled ? 'active' : ''}`}
+                className={`icon-pill ${syncStatus === 'synced' ? 'active' : ''}`}
+                aria-label="Sync Phone and Computer"
                 onClick={() => {
                   sound.select();
-                  toggleHints();
+                  setSyncOpen(true);
                 }}
-                aria-pressed={hintsEnabled}
-                aria-label={`Plain-English Hints ${hintsEnabled ? 'On' : 'Off'}`}
               >
-                <HelpCircle size={16} />
-                <span className="hide-mobile">Hints {hintsEnabled ? 'On' : 'Off'}</span>
+                <Cloud size={15} />
+                <span className="hide-mobile">Sync</span>
               </button>
             </SmartHint>
 
             <SmartHint
-              title="Text Size"
-              text="Switch between Standard and Large text for comfortable reading."
+              title="Plain-English Guide & Hints"
+              text="Tap for a quick guide to every button and rule, or toggle tap/hover tile hints on or off!"
             >
               <button
                 type="button"
-                className={`icon-pill ${prefs.largeText ? 'active' : ''}`}
+                className={`icon-pill ${prefs.hintsEnabled ? 'active' : ''}`}
                 onClick={() => {
                   sound.select();
-                  setPrefs((p) => ({ ...p, largeText: !p.largeText }));
+                  setGuideOpen(true);
                 }}
-                aria-label="Toggle larger text size"
+                aria-label="Plain-English Guide and Hints"
               >
-                {prefs.largeText ? 'A+' : 'A'}
+                <HelpCircle size={16} />
+                <span className="hide-mobile">Guide</span>
               </button>
             </SmartHint>
+
+            <span className="hide-narrow-phone">
+              <SmartHint
+                title="Text Size"
+                text="Switch between Standard and Large text for comfortable reading."
+              >
+                <button
+                  type="button"
+                  className={`icon-pill ${prefs.largeText ? 'active' : ''}`}
+                  onClick={() => {
+                    sound.select();
+                    updatePrefs({ largeText: !prefs.largeText });
+                  }}
+                  aria-label="Toggle larger text size"
+                >
+                  {prefs.largeText ? 'A+' : 'A'}
+                </button>
+              </SmartHint>
+            </span>
 
             <SmartHint
               title="Tile Clack Sounds"
-              text="Turn gentle wooden tile clicks and chimes on or off."
+              text="Turn gentle Bakelite tile clicks and chimes on or off."
             >
               <button
                 type="button"
@@ -163,17 +160,17 @@ const AppShell: React.FC = () => {
                   const next = !prefs.soundOn;
                   sound.enabled = next;
                   if (next) sound.clack(1.1);
-                  setPrefs((p) => ({ ...p, soundOn: next }));
+                  updatePrefs({ soundOn: next });
                 }}
                 aria-label={prefs.soundOn ? 'Mute tile sounds' : 'Turn tile sounds on'}
               >
-                {prefs.soundOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
+                {prefs.soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
               </button>
             </SmartHint>
 
             <SmartHint
               title="Table Settings"
-              text="Change the tabletop color (Emerald, Walnut, or Navy) and comfort options."
+              text="Change tabletop color, opponent difficulty, and comfort options."
             >
               <button
                 type="button"
@@ -184,7 +181,7 @@ const AppShell: React.FC = () => {
                 }}
                 aria-label="Table theme and settings"
               >
-                <SlidersHorizontal size={16} />
+                <SlidersHorizontal size={15} />
                 <span className="hide-mobile">Table</span>
               </button>
             </SmartHint>
@@ -192,36 +189,75 @@ const AppShell: React.FC = () => {
         </div>
       </header>
 
+      {syncBanner && (
+        <div
+          style={{
+            background: '#1e7a4e',
+            color: '#fff',
+            padding: '8px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            fontSize: '0.9rem',
+            fontWeight: 600,
+          }}
+        >
+          <span>✓ {syncBanner}</span>
+          <button type="button" onClick={dismissSyncBanner} aria-label="Dismiss notice">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       <main className="page-wrap">
         {route === 'home' && (
-          <HomeView completedLevels={completed} onNavigate={navigate} />
+          <HomeView onNavigate={navigate} onOpenSync={() => setSyncOpen(true)} />
         )}
         {route === 'level1' && (
           <Level1Tiles
-            onComplete={() => markComplete('level1')}
+            onComplete={() => markLevelComplete('level1')}
             onNextLevel={() => navigate('level2')}
           />
         )}
         {route === 'level2' && (
           <Level2Card
-            onComplete={() => markComplete('level2')}
+            onComplete={() => markLevelComplete('level2')}
             onNextLevel={() => navigate('level3')}
           />
         )}
         {route === 'level3' && (
           <Level3Charleston
-            onComplete={() => markComplete('level3')}
+            onComplete={() => markLevelComplete('level3')}
             onNextLevel={() => navigate('level4')}
           />
         )}
         {route === 'level4' && (
           <Level4Drills
-            onComplete={() => markComplete('level4')}
-            onNextLevel={() => navigate('table')}
+            onComplete={() => markLevelComplete('level4')}
+            onNextLevel={() => navigate('level5')}
+          />
+        )}
+        {route === 'level5' && (
+          <Level5CharlestonPro
+            onComplete={() => markLevelComplete('level5')}
+            onNextLevel={() => navigate('level6')}
+          />
+        )}
+        {route === 'level6' && (
+          <Level6ClubDrills
+            onComplete={() => markLevelComplete('level6')}
+            onNextLevel={() => navigate('level7')}
+          />
+        )}
+        {route === 'level7' && (
+          <Level7Arcade
+            onComplete={() => markLevelComplete('level7')}
+            onPlayTable={() => navigate('table')}
           />
         )}
         {route === 'table' && (
-          <LiveTableView onComplete={() => markComplete('table')} />
+          <LiveTableView onComplete={() => markLevelComplete('table')} />
         )}
         {route === 'daily' && (
           <DailyDealView
@@ -229,27 +265,38 @@ const AppShell: React.FC = () => {
             onPlayTable={() => navigate('table')}
           />
         )}
+        {route === 'passport' && (
+          <PassportView onPlayTable={() => navigate('table')} />
+        )}
+        {route === 'helper' && <HandHelperView />}
       </main>
+
+      {needsWelcome && <WelcomeModal />}
+
+      {syncOpen && <SyncDevicesModal onClose={() => setSyncOpen(false)} />}
+
+      {guideOpen && <MobileGuideModal onClose={() => setGuideOpen(false)} />}
 
       {settingsOpen && (
         <SettingsModal
           theme={prefs.theme}
-          onChangeTheme={(theme) => setPrefs((p) => ({ ...p, theme }))}
+          onChangeTheme={(theme) => updatePrefs({ theme })}
           largeText={prefs.largeText}
-          onToggleLargeText={() => setPrefs((p) => ({ ...p, largeText: !p.largeText }))}
+          onToggleLargeText={() => updatePrefs({ largeText: !prefs.largeText })}
           soundOn={prefs.soundOn}
-          onToggleSound={() => setPrefs((p) => ({ ...p, soundOn: !p.soundOn }))}
+          onToggleSound={() => updatePrefs({ soundOn: !prefs.soundOn })}
+          onOpenSync={() => setSyncOpen(true)}
           onClose={() => setSettingsOpen(false)}
         />
       )}
-    </>
+    </GuideModeProvider>
   );
 };
 
 export const App: React.FC = () => (
-  <GuideModeProvider>
+  <ProfileProvider>
     <AppShell />
-  </GuideModeProvider>
+  </ProfileProvider>
 );
 
 export default App;

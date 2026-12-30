@@ -7,6 +7,7 @@ import {
   SmartHint,
   useGuideMode,
 } from '../context/GuideModeContext';
+import { useProfile } from '../context/ProfileContext';
 import { formatHandTokensText } from '../engine/card';
 import {
   CallOption,
@@ -65,9 +66,16 @@ interface ReviewNote {
   tone: 'good' | 'tip';
 }
 
+type TablePhase =
+  | 'charleston'
+  | 'charleston_choice'
+  | 'courtesy'
+  | 'playing'
+  | 'finished';
+
 interface GameState {
-  phase: 'charleston' | 'playing' | 'finished';
-  charlestonStep: 0 | 1 | 2; // 0 = Right, 1 = Across, 2 = Left
+  phase: TablePhase;
+  charlestonStep: 0 | 1 | 2 | 3 | 4 | 5;
   seats: SeatState[];
   wall: Tile[];
   discardPool: Tile[];
@@ -80,20 +88,35 @@ interface GameState {
   winner: { seatIndex: number; match: HandMatch } | null;
   wallGame: boolean;
   reviewNotes: ReviewNote[];
+  jokerSwapsThisHand: number;
+  matchHandNumber: number;
+  matchScores: [number, number, number, number];
 }
 
-const CHARLESTON_STEPS = [
-  { label: 'Pass Right (to Bea)', offset: 1 },
-  { label: 'Pass Across (to Ruth)', offset: 2 },
-  { label: 'Pass Left (to Evelyn)', offset: 3 },
+const CHARLESTON_STEPS: {
+  roundLabel: string;
+  label: string;
+  offset: number;
+  allowBlind: boolean;
+}[] = [
+  { roundLabel: '1st Charleston (1/3)', label: 'Pass Right (to Bea)', offset: 1, allowBlind: false },
+  { roundLabel: '1st Charleston (2/3)', label: 'Pass Across (to Ruth)', offset: 2, allowBlind: false },
+  { roundLabel: '1st Charleston (3/3)', label: 'Pass Left (to Evelyn) · Blind Pass OK', offset: 3, allowBlind: true },
+  { roundLabel: '2nd Charleston (1/3)', label: 'Pass Left (to Evelyn)', offset: 3, allowBlind: false },
+  { roundLabel: '2nd Charleston (2/3)', label: 'Pass Across (to Ruth)', offset: 2, allowBlind: false },
+  { roundLabel: '2nd Charleston (3/3)', label: 'Pass Right (to Bea) · Blind Pass OK', offset: 1, allowBlind: true },
 ];
 
-function createFreshGame(): GameState {
+function createFreshGame(
+  playerName: string,
+  matchHandNumber = 1,
+  matchScores: [number, number, number, number] = [0, 0, 0, 0]
+): GameState {
   const deck = shuffleTiles(createFullDeck());
   const seats: SeatState[] = [
     {
       seatIndex: 0,
-      name: 'Mindy',
+      name: playerName,
       windLabel: 'East (Dealer)',
       concealed: sortTilesBySuit(deck.slice(0, 14)),
       exposures: [],
@@ -132,11 +155,37 @@ function createFreshGame(): GameState {
     lastDiscard: null,
     lastDrawnTileId: null,
     turnCount: 1,
-    tableNote: 'Charleston Round 1 of 3 — Pick 3 tiles to pass Right to Bea (never a Joker!).',
+    tableNote: '1st Charleston (1/3) — Pick 3 tiles to Pass Right to Bea (never a Joker!).',
     winner: null,
     wallGame: false,
     reviewNotes: [],
+    jokerSwapsThisHand: 0,
+    matchHandNumber,
+    matchScores,
   };
+}
+
+function tryRestoreSavedGame(savedJson: string, playerName: string): GameState | null {
+  if (!savedJson) return null;
+  try {
+    const parsed = JSON.parse(savedJson) as GameState;
+    if (
+      !parsed ||
+      !Array.isArray(parsed.seats) ||
+      parsed.seats.length !== 4 ||
+      parsed.phase === 'finished'
+    ) {
+      return null;
+    }
+    // Keep player's current display name fresh
+    parsed.seats[0].name = playerName;
+    if (!parsed.matchScores) parsed.matchScores = [0, 0, 0, 0];
+    if (!parsed.matchHandNumber) parsed.matchHandNumber = 1;
+    if (typeof parsed.jokerSwapsThisHand !== 'number') parsed.jokerSwapsThisHand = 0;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function getAllVisibleDeadCounts(state: GameState) {
@@ -151,8 +200,13 @@ interface LiveTableViewProps {
 }
 
 export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
+  const { profile, saveLiveGameJson, recordHandResult } = useProfile();
   const { hintsEnabled } = useGuideMode();
-  const [game, setGame] = useState<GameState>(() => createFreshGame());
+  const playerName = profile.name || 'Mindy';
+
+  const [game, setGame] = useState<GameState>(
+    () => tryRestoreSavedGame(profile.savedGameJson, playerName) || createFreshGame(playerName)
+  );
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [coachMode, setCoachMode] = useState<CoachMode>('guided');
   const [sortMode, setSortMode] = useState<'suit' | 'number'>('suit');
@@ -170,15 +224,79 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     message: string;
   } | null>(null);
 
-  // Ask Coach state (built-in deterministic + optional Gemini)
+  // Ask Coach state
   const [coachAnswer, setCoachAnswer] = useState<string>('');
   const [customQ, setCustomQ] = useState('');
   const [geminiBusy, setGeminiBusy] = useState(false);
   const hasGeminiKey = Boolean(getSavedGeminiKey());
 
   const timerRef = useRef<number | null>(null);
+  const lastSavedRef = useRef<string>(profile.savedGameJson);
+  const recordedFinishRef = useRef<boolean>(false);
 
-  const mindy = game.seats[0];
+  // Auto-save live game state whenever Mindy's turn/phase settles (syncs across phone & computer!)
+  useEffect(() => {
+    if (game.phase === 'finished') {
+      if (lastSavedRef.current !== '') {
+        lastSavedRef.current = '';
+        saveLiveGameJson('');
+      }
+      if (!recordedFinishRef.current) {
+        recordedFinishRef.current = true;
+        const playerWon = game.winner?.seatIndex === 0;
+        recordHandResult({
+          won: Boolean(playerWon),
+          section: playerWon ? game.winner?.match.hand.section : undefined,
+          points: playerWon ? game.winner?.match.hand.points : 0,
+          jokerSwaps: game.jokerSwapsThisHand,
+        });
+      }
+      return;
+    }
+
+    recordedFinishRef.current = false;
+    // Save cleanly whenever it's a stable decision point (Charleston, Courtesy, or Mindy's turn)
+    if (
+      game.phase !== 'playing' ||
+      (game.activeSeat === 0 && game.turnStep === 'need_discard')
+    ) {
+      try {
+        const serialized = JSON.stringify(game);
+        if (serialized !== lastSavedRef.current && serialized.length <= 42000) {
+          lastSavedRef.current = serialized;
+          saveLiveGameJson(serialized);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [game, saveLiveGameJson, recordHandResult]);
+
+  // If a newer game state arrives from cloud sync on another device, pick it up cleanly!
+  useEffect(() => {
+    if (profile.savedGameJson && profile.savedGameJson !== lastSavedRef.current) {
+      const restored = tryRestoreSavedGame(profile.savedGameJson, playerName);
+      if (restored) {
+        lastSavedRef.current = profile.savedGameJson;
+        setGame(restored);
+        setSelectedIds([]);
+      }
+    }
+  }, [profile.savedGameJson, playerName]);
+
+  // Keep player's display name updated in Seat 0 if renamed
+  useEffect(() => {
+    setGame((prev) =>
+      prev.seats[0].name === playerName
+        ? prev
+        : {
+            ...prev,
+            seats: prev.seats.map((s, i) => (i === 0 ? { ...s, name: playerName } : s)),
+          }
+    );
+  }, [playerName]);
+
+  const player = game.seats[0];
   const deadCounts = useMemo(() => getAllVisibleDeadCounts(game), [game]);
 
   const opponentExposures = useMemo(
@@ -190,37 +308,37 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     [game.seats]
   );
 
-  const mindyMatches = useMemo(
-    () => evaluateAllHands(mindy.concealed, mindy.exposures, deadCounts, 8),
-    [mindy.concealed, mindy.exposures, deadCounts]
+  const playerMatches = useMemo(
+    () => evaluateAllHands(player.concealed, player.exposures, deadCounts, 8),
+    [player.concealed, player.exposures, deadCounts]
   );
 
-  const sortedMindyTiles = useMemo(
+  const sortedPlayerTiles = useMemo(
     () =>
       sortMode === 'suit'
-        ? sortTilesBySuit(mindy.concealed)
-        : sortTilesByNumber(mindy.concealed),
-    [mindy.concealed, sortMode]
+        ? sortTilesBySuit(player.concealed)
+        : sortTilesByNumber(player.concealed),
+    [player.concealed, sortMode]
   );
 
-  const mindySelfMahJongg = useMemo(() => {
+  const selfMahJongg = useMemo(() => {
     if (game.phase !== 'playing' || game.activeSeat !== 0 || game.turnStep !== 'need_discard') {
       return null;
     }
-    return checkMahJongg(mindy.concealed, mindy.exposures);
-  }, [game.phase, game.activeSeat, game.turnStep, mindy.concealed, mindy.exposures]);
+    return checkMahJongg(player.concealed, player.exposures);
+  }, [game.phase, game.activeSeat, game.turnStep, player.concealed, player.exposures]);
 
-  const mindyJokerSwaps = useMemo(() => {
+  const jokerSwaps = useMemo(() => {
     if (game.phase !== 'playing' || game.activeSeat !== 0 || game.turnStep !== 'need_discard') {
       return [];
     }
     return getJokerExchangeOptions(
-      mindy.concealed,
+      player.concealed,
       game.seats.map((s) => ({ seatIndex: s.seatIndex, name: s.name, exposures: s.exposures }))
     );
-  }, [game.phase, game.activeSeat, game.turnStep, mindy.concealed, game.seats]);
+  }, [game.phase, game.activeSeat, game.turnStep, player.concealed, game.seats]);
 
-  const mindyCallOptions = useMemo(() => {
+  const callOptions = useMemo(() => {
     if (
       game.phase !== 'playing' ||
       game.turnStep !== 'call_window' ||
@@ -229,12 +347,15 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     ) {
       return [];
     }
-    return getCallOptions(game.lastDiscard.tile, mindy.concealed, mindy.exposures, deadCounts);
-  }, [game.phase, game.turnStep, game.lastDiscard, mindy.concealed, mindy.exposures, deadCounts]);
+    return getCallOptions(game.lastDiscard.tile, player.concealed, player.exposures, deadCounts);
+  }, [game.phase, game.turnStep, game.lastDiscard, player.concealed, player.exposures, deadCounts]);
 
   const charlestonAdvice = useMemo(
-    () => (game.phase === 'charleston' ? recommendCharlestonPass(mindy.concealed, 3) : null),
-    [game.phase, mindy.concealed]
+    () =>
+      game.phase === 'charleston' || game.phase === 'courtesy'
+        ? recommendCharlestonPass(player.concealed, 3)
+        : null,
+    [game.phase, player.concealed]
   );
 
   const discardAdvice = useMemo(() => {
@@ -242,8 +363,8 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       return null;
     }
     return recommendDiscard(
-      mindy.concealed,
-      mindy.exposures,
+      player.concealed,
+      player.exposures,
       game.discardPool,
       opponentExposures,
       pinnedHandId
@@ -252,14 +373,13 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     game.phase,
     game.activeSeat,
     game.turnStep,
-    mindy.concealed,
-    mindy.exposures,
+    player.concealed,
+    player.exposures,
     game.discardPool,
     opponentExposures,
     pinnedHandId,
   ]);
 
-  // X-Ray: compute each opponent's top target hand when X-Ray is on
   const opponentTopTargets = useMemo(() => {
     if (!xrayMode) return {};
     const map: Record<number, HandMatch | null> = {};
@@ -277,9 +397,8 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     }
     if (game.phase !== 'playing') return;
 
-    // Case 1: Active player needs to draw a tile from the wall
     if (game.turnStep === 'need_draw') {
-      const delay = game.activeSeat === 0 ? 380 : 650;
+      const delay = game.activeSeat === 0 ? 360 : 620;
       timerRef.current = window.setTimeout(() => {
         setGame((prev) => {
           if (prev.phase !== 'playing' || prev.turnStep !== 'need_draw') return prev;
@@ -323,7 +442,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       return;
     }
 
-    // Case 2: AI player needs to discard (or declare Mah Jongg / Joker swap!)
     if (game.turnStep === 'need_discard' && game.activeSeat !== 0) {
       timerRef.current = window.setTimeout(() => {
         setGame((prev) => {
@@ -332,19 +450,20 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           }
           const ai = prev.seats[prev.activeSeat];
 
-          // 2a. Check if AI won Mah Jongg!
           const aiWin = checkMahJongg(ai.concealed, ai.exposures);
           if (aiWin) {
             sound.nudge();
+            const nextScores: [number, number, number, number] = [...prev.matchScores];
+            nextScores[ai.seatIndex] += aiWin.hand.points;
             return {
               ...prev,
               phase: 'finished',
               winner: { seatIndex: ai.seatIndex, match: aiWin },
+              matchScores: nextScores,
               tableNote: `${ai.name} declared MAH JONGG! (${aiWin.hand.section})`,
             };
           }
 
-          // 2b. Check if AI can do a Joker Exchange
           let updatedSeats = [...prev.seats];
           let workingConcealed = [...ai.concealed];
           let swapNote = '';
@@ -352,7 +471,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             workingConcealed,
             updatedSeats.map((s) => ({ seatIndex: s.seatIndex, name: s.name, exposures: s.exposures }))
           );
-          if (swaps.length > 0) {
+          if (swaps.length > 0 && profile.prefs.difficulty !== 'friendly') {
             const sw = swaps[0];
             workingConcealed = workingConcealed
               .filter((t) => t.id !== sw.naturalTile.id)
@@ -378,12 +497,12 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             swapNote = `${ai.name} swapped a ${tileShortName(sw.naturalTile.code)} for ${sw.ownerName}'s Joker! `;
           }
 
-          // 2c. Pick AI discard
           const otherOpps = updatedSeats
             .filter((s) => s.seatIndex !== ai.seatIndex)
             .map((s) => ({ name: s.name, exposures: s.exposures }));
           const rec = recommendDiscard(workingConcealed, ai.exposures, prev.discardPool, otherOpps);
-          const discarded = workingConcealed.find((t) => t.id === rec.recommendedTileId) || workingConcealed[0];
+          const discarded =
+            workingConcealed.find((t) => t.id === rec.recommendedTileId) || workingConcealed[0];
           const remaining = workingConcealed.filter((t) => t.id !== discarded.id);
 
           updatedSeats = updatedSeats.map((s) =>
@@ -400,28 +519,24 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             tableNote: `${swapNote}${ai.name} discarded ${tileDisplayName(discarded.code)}.`,
           };
         });
-      }, 780);
+      }, 740);
       return;
     }
 
-    // Case 3: Call Window — pause if Mindy has legal call options; otherwise let AIs check & advance!
     if (game.turnStep === 'call_window' && game.lastDiscard) {
-      if (mindyCallOptions.length > 0) {
-        // Pause! Wait for Mindy to click Call or Pass
-        return;
-      }
+      if (callOptions.length > 0) return;
 
       timerRef.current = window.setTimeout(() => {
-        resolveCallWindowAfterMindyPass();
-      }, 450);
+        resolveCallWindowAfterPass();
+      }, 420);
     }
 
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
     };
-  }, [game.phase, game.turnStep, game.activeSeat, game.lastDiscard, mindyCallOptions.length]);
+  }, [game.phase, game.turnStep, game.activeSeat, game.lastDiscard, callOptions.length, profile.prefs.difficulty]);
 
-  const resolveCallWindowAfterMindyPass = () => {
+  const resolveCallWindowAfterPass = () => {
     setGame((prev) => {
       if (prev.phase !== 'playing' || prev.turnStep !== 'call_window' || !prev.lastDiscard) {
         return prev;
@@ -429,9 +544,13 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       const { tile: disc, fromSeat } = prev.lastDiscard;
       const dead = getAllVisibleDeadCounts(prev);
 
-      // Let AIs check for Mah Jongg first, then strong exposures
-      // In Guided mode, make AIs slightly less aggressive on exposures so Mindy gets more turns
-      const maxExposureThreshold = coachMode === 'guided' ? 2 : 3;
+      // Tune AI aggressiveness by Table Strength setting!
+      const maxExposureThreshold =
+        profile.prefs.difficulty === 'sharks'
+          ? 4
+          : profile.prefs.difficulty === 'club'
+          ? 3
+          : 2;
 
       let chosenAI: { seatIdx: number; opt: CallOption } | null = null;
       for (let offset = 1; offset <= 3; offset++) {
@@ -460,6 +579,8 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           const finalHand = [...ai.concealed, disc];
           const winMatch = checkMahJongg(finalHand, ai.exposures);
           sound.nudge();
+          const nextScores: [number, number, number, number] = [...prev.matchScores];
+          if (winMatch) nextScores[ai.seatIndex] += winMatch.hand.points;
           return {
             ...prev,
             phase: 'finished',
@@ -468,11 +589,11 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
               s.seatIndex === ai.seatIndex ? { ...s, concealed: finalHand } : s
             ),
             winner: winMatch ? { seatIndex: ai.seatIndex, match: winMatch } : null,
+            matchScores: nextScores,
             tableNote: `${ai.name} called ${tileDisplayName(disc.code)} for MAH JONGG!`,
           };
         }
 
-        // AI Exposure!
         const usedIds = new Set(chosenAI.opt.tilesFromHand.map((t) => t.id));
         const newMeld: ExposedMeld = {
           id: `meld-${Date.now()}-${ai.seatIndex}`,
@@ -501,7 +622,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         };
       }
 
-      // Nobody called — advance cleanly to next seat clockwise
       const nextSeat = (fromSeat + 1) % 4;
       return {
         ...prev,
@@ -513,13 +633,14 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     });
   };
 
-  // ============== MINDY'S INTERACTIONS ==============
+  // ============== PLAYER INTERACTIONS ==============
+  const currentCharlestonInfo = CHARLESTON_STEPS[game.charlestonStep];
 
   const handleTileClick = (tile: Tile) => {
     setPendingNudge(null);
     setJokerToast(false);
 
-    if (game.phase === 'charleston') {
+    if (game.phase === 'charleston' || game.phase === 'courtesy') {
       if (tile.code === 'joker') {
         sound.nudge();
         setJokerToast(true);
@@ -541,37 +662,71 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
   };
 
   const handleConfirmCharlestonPass = () => {
-    if (game.phase !== 'charleston' || selectedIds.length !== 3) return;
+    if (game.phase !== 'charleston') return;
+    const stepInfo = CHARLESTON_STEPS[game.charlestonStep];
+    if (!stepInfo.allowBlind && selectedIds.length !== 3) return;
+    if (selectedIds.length > 3) return;
+
     sound.shuffle();
     setCoachPeekOpen(false);
     setJokerToast(false);
 
-    const stepInfo = CHARLESTON_STEPS[game.charlestonStep];
-    const passes: Tile[][] = game.seats.map((s, idx) => {
-      if (idx === 0) {
-        return s.concealed.filter((t) => selectedIds.includes(t.id));
-      }
-      const aiAdv = recommendCharlestonPass(s.concealed, 3);
-      return s.concealed.filter((t) => aiAdv.passTileIds.includes(t.id));
-    });
+    const playerOwnPass = game.seats[0].concealed.filter((t) => selectedIds.includes(t.id));
+    const blindCount = 3 - playerOwnPass.length;
+
+    const aiPasses: Record<number, Tile[]> = {};
+    for (let i = 1; i <= 3; i++) {
+      const adv = recommendCharlestonPass(game.seats[i].concealed, 3);
+      aiPasses[i] = game.seats[i].concealed.filter((t) => adv.passTileIds.includes(t.id));
+    }
+
+    // Who passes TO seat 0?
+    const senderToZero = (0 - stepInfo.offset + 4) % 4;
+    const incomingToZeroFull = aiPasses[senderToZero];
+    // For a Blind Pass, `blindCount` of incoming tiles pass straight through unseen to seat 0's recipient!
+    const blindForward = incomingToZeroFull.slice(0, blindCount);
+    const keptIncomingZero = incomingToZeroFull.slice(blindCount);
+
+    const effectivePasses: Tile[][] = [
+      [...playerOwnPass, ...blindForward],
+      aiPasses[1],
+      aiPasses[2],
+      aiPasses[3],
+    ];
 
     const nextSeats = game.seats.map((s, idx) => {
-      const passedOutIds = new Set(passes[idx].map((t) => t.id));
-      // Who passed TO idx? The seat where (sender + offset) % 4 === idx
+      if (idx === 0) {
+        const outIds = new Set(playerOwnPass.map((t) => t.id));
+        return {
+          ...s,
+          concealed: sortTilesBySuit([
+            ...s.concealed.filter((t) => !outIds.has(t.id)),
+            ...keptIncomingZero,
+          ]),
+        };
+      }
+      const outIds = new Set(aiPasses[idx].map((t) => t.id));
       const senderIdx = (idx - stepInfo.offset + 4) % 4;
-      const incoming = passes[senderIdx];
+      const incoming = effectivePasses[senderIdx];
       return {
         ...s,
         concealed: sortTilesBySuit([
-          ...s.concealed.filter((t) => !passedOutIds.has(t.id)),
+          ...s.concealed.filter((t) => !outIds.has(t.id)),
           ...incoming,
         ]),
       };
     });
 
-    // Save a quick Charleston review note on step 0
     const nextNotes = [...game.reviewNotes];
-    if (game.charlestonStep === 0 && charlestonAdvice) {
+    if (blindCount > 0 && nextNotes.length < 4) {
+      nextNotes.push({
+        id: `blind-${Date.now()}`,
+        turn: 0,
+        title: 'Smooth Blind Pass!',
+        detail: `Passing ${blindCount} unseen tile${blindCount > 1 ? 's' : ''} blindly protected your strong rack without breaking up pairs.`,
+        tone: 'good',
+      });
+    } else if (game.charlestonStep === 0 && charlestonAdvice) {
       const matchCount = selectedIds.filter((id) =>
         charlestonAdvice.passTileIds.includes(id)
       ).length;
@@ -580,34 +735,114 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           id: `ch-${Date.now()}`,
           turn: 0,
           title: 'Strong Charleston Start',
-          detail: `You protected your best clusters during the first pass — great foundation!`,
+          detail: 'You protected your strongest clusters on the opening pass!',
           tone: 'good',
         });
       }
     }
 
     setSelectedIds([]);
-    if (game.charlestonStep < 2) {
-      const nextStep = (game.charlestonStep + 1) as 1 | 2;
+
+    if (game.charlestonStep === 2) {
+      // End of 1st Charleston — offer Stop vs 2nd Charleston!
+      setGame((prev) => ({
+        ...prev,
+        phase: 'charleston_choice',
+        seats: nextSeats,
+        reviewNotes: nextNotes,
+        tableNote:
+          '1st Charleston complete! Would you like to STOP here, or continue into the 2nd Charleston?',
+      }));
+    } else if (game.charlestonStep === 5) {
+      // End of 2nd Charleston — offer optional Courtesy Pass!
+      setGame((prev) => ({
+        ...prev,
+        phase: 'courtesy',
+        seats: nextSeats,
+        reviewNotes: nextNotes,
+        tableNote:
+          'Optional Courtesy Pass with Ruth (Across): select 1–3 tiles to trade, or tap Start Playing!',
+      }));
+    } else {
+      const nextStep = (game.charlestonStep + 1) as 1 | 2 | 4 | 5;
+      const info = CHARLESTON_STEPS[nextStep];
       setGame((prev) => ({
         ...prev,
         seats: nextSeats,
         charlestonStep: nextStep,
         reviewNotes: nextNotes,
-        tableNote: `Charleston Round ${nextStep + 1} of 3 — Pick 3 tiles to ${CHARLESTON_STEPS[nextStep].label}.`,
-      }));
-    } else {
-      setGame((prev) => ({
-        ...prev,
-        phase: 'playing',
-        seats: nextSeats,
-        activeSeat: 0,
-        turnStep: 'need_discard',
-        reviewNotes: nextNotes,
-        tableNote:
-          'Charleston complete! As East (Dealer) with 14 tiles, choose your first discard to start the hand.',
+        tableNote: `${info.roundLabel} — ${info.label}.`,
       }));
     }
+  };
+
+  const handleStartSecondCharleston = () => {
+    sound.select();
+    setSelectedIds([]);
+    const info = CHARLESTON_STEPS[3];
+    setGame((prev) => ({
+      ...prev,
+      phase: 'charleston',
+      charlestonStep: 3,
+      tableNote: `${info.roundLabel} — ${info.label}.`,
+    }));
+  };
+
+  const handleStopAfterFirstCharleston = () => {
+    sound.select();
+    setSelectedIds([]);
+    setGame((prev) => ({
+      ...prev,
+      phase: 'courtesy',
+      tableNote:
+        'Stopped after 1st Charleston! Optional Courtesy Pass across with Ruth (0–3 tiles), or Start Playing!',
+    }));
+  };
+
+  const handleConfirmCourtesyPass = () => {
+    const count = selectedIds.length;
+    if (count === 0) {
+      handleSkipCharleston();
+      return;
+    }
+    sound.shuffle();
+    const myPass = game.seats[0].concealed.filter((t) => selectedIds.includes(t.id));
+    const ruthAdv = recommendCharlestonPass(game.seats[2].concealed, count);
+    const ruthPass = game.seats[2].concealed.filter((t) => ruthAdv.passTileIds.includes(t.id));
+
+    const myOut = new Set(myPass.map((t) => t.id));
+    const ruthOut = new Set(ruthPass.map((t) => t.id));
+
+    setSelectedIds([]);
+    setCoachPeekOpen(false);
+    setGame((prev) => ({
+      ...prev,
+      phase: 'playing',
+      seats: prev.seats.map((s, idx) => {
+        if (idx === 0) {
+          return {
+            ...s,
+            concealed: sortTilesBySuit([
+              ...s.concealed.filter((t) => !myOut.has(t.id)),
+              ...ruthPass,
+            ]),
+          };
+        }
+        if (idx === 2) {
+          return {
+            ...s,
+            concealed: sortTilesBySuit([
+              ...s.concealed.filter((t) => !ruthOut.has(t.id)),
+              ...myPass,
+            ]),
+          };
+        }
+        return s;
+      }),
+      activeSeat: 0,
+      turnStep: 'need_discard',
+      tableNote: `Courtesy Pass complete (${count} tile${count > 1 ? 's' : ''} traded with Ruth)! Pick your first discard.`,
+    }));
   };
 
   const handleSkipCharleston = () => {
@@ -621,16 +856,16 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       phase: 'playing',
       activeSeat: 0,
       turnStep: 'need_discard',
-      tableNote: 'Jumped right to main play! Choose your first tile to discard.',
+      tableNote: 'Main play! As East (Dealer) with 14 tiles, choose your first tile to discard.',
     }));
   };
 
-  const executeMindyDiscard = (tile: Tile, bypassNudge = false) => {
+  const executeDiscard = (tile: Tile, bypassNudge = false) => {
     if (!bypassNudge && (coachMode === 'nudge' || coachMode === 'guided')) {
       const nudge = checkDiscardNudge(
         tile,
-        mindy.concealed,
-        mindy.exposures,
+        player.concealed,
+        player.exposures,
         game.discardPool,
         opponentExposures,
         pinnedHandId
@@ -642,21 +877,20 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       }
     }
 
-    // Track turning points for Coffee Break Review (especially valuable in Club Mode!)
     const nextNotes = [...game.reviewNotes];
-    if (mindyJokerSwaps.length > 0 && nextNotes.length < 4) {
+    if (jokerSwaps.length > 0 && nextNotes.length < 4) {
       nextNotes.push({
         id: `miss-joker-${game.turnCount}`,
         turn: game.turnCount,
         title: `Missed a Free Joker Swap (Turn ${game.turnCount})`,
-        detail: `You held a ${tileDisplayName(mindyJokerSwaps[0].naturalTile.code)} that could have swapped for ${mindyJokerSwaps[0].ownerName}'s exposed Joker!`,
+        detail: `You held a ${tileDisplayName(jokerSwaps[0].naturalTile.code)} that could have swapped for ${jokerSwaps[0].ownerName}'s exposed Joker!`,
         tone: 'tip',
       });
     } else if (discardAdvice && tile.id !== discardAdvice.recommendedTileId) {
       const nudgeCheck = checkDiscardNudge(
         tile,
-        mindy.concealed,
-        mindy.exposures,
+        player.concealed,
+        player.exposures,
         game.discardPool,
         opponentExposures,
         pinnedHandId
@@ -672,7 +906,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       }
     }
 
-    // Save undo snapshot before Mindy's move
     setUndoStack((prev) => [...prev.slice(-6), game]);
     setPendingNudge(null);
     setSelectedIds([]);
@@ -695,7 +928,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     }));
   };
 
-  const handleMindyJokerExchange = (swap: JokerExchangeOption) => {
+  const handleJokerExchange = (swap: JokerExchangeOption) => {
     sound.jokerSwap();
     setUndoStack((prev) => [...prev.slice(-6), game]);
     setSelectedIds([]);
@@ -740,21 +973,22 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       return {
         ...prev,
         seats: nextSeats,
+        jokerSwapsThisHand: prev.jokerSwapsThisHand + 1,
         reviewNotes: nextNotes,
-        tableNote: `Awesome! You traded your ${tileShortName(swap.naturalTile.code)} for ${swap.ownerName}'s Joker! Now choose a discard.`,
+        tableNote: `Awesome, ${playerName}! You traded your ${tileShortName(swap.naturalTile.code)} for ${swap.ownerName}'s Joker! Now choose a discard.`,
       };
     });
   };
 
-  const handleMindyCall = (opt: CallOption) => {
+  const handleCall = (opt: CallOption) => {
     if (!game.lastDiscard) return;
     const disc = game.lastDiscard.tile;
 
     if (opt.kind === 'mahjongg') {
       sound.mahJongg();
       onComplete();
-      const finalConcealed = [...mindy.concealed, disc];
-      const winMatch = checkMahJongg(finalConcealed, mindy.exposures) || {
+      const finalConcealed = [...player.concealed, disc];
+      const winMatch = checkMahJongg(finalConcealed, player.exposures) || {
         hand: opt.hand,
         target: opt.target,
         matchedCount: 14,
@@ -766,25 +1000,29 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         surplusTileIds: [],
         score: 9999,
       };
-      setGame((prev) => ({
-        ...prev,
-        phase: 'finished',
-        discardPool: prev.discardPool.slice(0, -1),
-        seats: prev.seats.map((s) =>
-          s.seatIndex === 0 ? { ...s, concealed: sortTilesBySuit(finalConcealed) } : s
-        ),
-        winner: { seatIndex: 0, match: winMatch },
-        tableNote: `MAH JONGG, MINDY!! You called ${tileDisplayName(disc.code)} to win ${opt.hand.section}!`,
-      }));
+      setGame((prev) => {
+        const nextScores: [number, number, number, number] = [...prev.matchScores];
+        nextScores[0] += winMatch.hand.points;
+        return {
+          ...prev,
+          phase: 'finished',
+          discardPool: prev.discardPool.slice(0, -1),
+          seats: prev.seats.map((s) =>
+            s.seatIndex === 0 ? { ...s, concealed: sortTilesBySuit(finalConcealed) } : s
+          ),
+          winner: { seatIndex: 0, match: winMatch },
+          matchScores: nextScores,
+          tableNote: `MAH JONGG, ${playerName.toUpperCase()}!! You called ${tileDisplayName(disc.code)} to win ${opt.hand.section}!`,
+        };
+      });
       return;
     }
 
-    // Call for Exposure!
     sound.success();
     setUndoStack((prev) => [...prev.slice(-6), game]);
     const usedIds = new Set(opt.tilesFromHand.map((t) => t.id));
     const newMeld: ExposedMeld = {
-      id: `mindy-meld-${Date.now()}`,
+      id: `player-meld-${Date.now()}`,
       code: opt.groupCode,
       tiles: [disc, ...opt.tilesFromHand],
     };
@@ -808,16 +1046,21 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     }));
   };
 
-  const handleMindySelfMahJongg = () => {
-    if (!mindySelfMahJongg) return;
+  const handleSelfMahJongg = () => {
+    if (!selfMahJongg) return;
     sound.mahJongg();
     onComplete();
-    setGame((prev) => ({
-      ...prev,
-      phase: 'finished',
-      winner: { seatIndex: 0, match: mindySelfMahJongg },
-      tableNote: `MAH JONGG, MINDY!! You drew your own winning tile for ${mindySelfMahJongg.hand.section}!`,
-    }));
+    setGame((prev) => {
+      const nextScores: [number, number, number, number] = [...prev.matchScores];
+      nextScores[0] += selfMahJongg.hand.points;
+      return {
+        ...prev,
+        phase: 'finished',
+        winner: { seatIndex: 0, match: selfMahJongg },
+        matchScores: nextScores,
+        tableNote: `MAH JONGG, ${playerName.toUpperCase()}!! You drew your own winning tile for ${selfMahJongg.hand.section}!`,
+      };
+    });
   };
 
   const handleUndo = () => {
@@ -830,9 +1073,12 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     setPendingNudge(null);
   };
 
-  const handleNewGame = () => {
+  const handleDealNextHand = (resetMatch = false) => {
     sound.shuffle();
-    setGame(createFreshGame());
+    const nextHandNum = resetMatch || game.matchHandNumber >= 4 ? 1 : game.matchHandNumber + 1;
+    const nextScores: [number, number, number, number] =
+      resetMatch || game.matchHandNumber >= 4 ? [0, 0, 0, 0] : game.matchScores;
+    setGame(createFreshGame(playerName, nextHandNum, nextScores));
     setUndoStack([]);
     setSelectedIds([]);
     setPendingNudge(null);
@@ -842,8 +1088,8 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
 
   // ============== ASK COACH HANDLERS ==============
   const buildBoardSummary = () => {
-    const handList = mindy.concealed.map((t) => tileShortName(t.code)).join(', ');
-    const topStr = mindyMatches
+    const handList = player.concealed.map((t) => tileShortName(t.code)).join(', ');
+    const topStr = playerMatches
       .slice(0, 2)
       .map((m) => `${m.hand.section} (${formatHandTokensText(m.hand)}, ${m.matchedCount}/14 matched)`)
       .join(' | ');
@@ -853,19 +1099,26 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         : discardAdvice
         ? `${discardAdvice.headline} — ${discardAdvice.explanation}`
         : 'Waiting for turn';
-    return `Phase: ${game.phase}. Mindy's concealed tiles: [${handList}]. Top Card matches: ${topStr}. Engine suggestion: ${rec}.`;
+    return `Player: ${playerName}. Phase: ${game.phase}. Concealed tiles: [${handList}]. Top Card matches: ${topStr}. Engine suggestion: ${rec}.`;
   };
 
   const handleBuiltInCoachQ = (kind: 'move' | 'hands' | 'safe' | 'rules') => {
     sound.select();
     if (kind === 'move') {
-      if (game.phase === 'charleston' && charlestonAdvice) {
-        setCoachAnswer(`${charlestonAdvice.headline}. ${charlestonAdvice.explanation}`);
-      } else if (mindySelfMahJongg) {
-        setCoachAnswer(`You have MAH JONGG right now! Tap the golden "Declare Mah Jongg!" button!`);
-      } else if (mindyJokerSwaps.length > 0) {
+      if (game.phase === 'charleston_choice') {
+        const top = playerMatches[0];
         setCoachAnswer(
-          `Don't miss this! You can swap your ${tileDisplayName(mindyJokerSwaps[0].naturalTile.code)} for ${mindyJokerSwaps[0].ownerName}'s exposed Joker before discarding!`
+          top && top.matchedCount >= 10
+            ? `Your hand is already super strong (${top.matchedCount}/14 for ${top.hand.section})! I'd recommend calling STOP so you don't have to break anything up.`
+            : `You still have several loose tiles — continuing to the 2nd Charleston gives you 9 fresh tiles to strengthen your hand!`
+        );
+      } else if ((game.phase === 'charleston' || game.phase === 'courtesy') && charlestonAdvice) {
+        setCoachAnswer(`${charlestonAdvice.headline}. ${charlestonAdvice.explanation}`);
+      } else if (selfMahJongg) {
+        setCoachAnswer('You have MAH JONGG right now! Tap the golden "Declare Mah Jongg!" button!');
+      } else if (jokerSwaps.length > 0) {
+        setCoachAnswer(
+          `Don't miss this! You can swap your ${tileDisplayName(jokerSwaps[0].naturalTile.code)} for ${jokerSwaps[0].ownerName}'s exposed Joker before discarding!`
         );
       } else if (discardAdvice) {
         setCoachAnswer(`${discardAdvice.headline}. ${discardAdvice.explanation}`);
@@ -873,7 +1126,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         setCoachAnswer('Wait a moment while the other tablemates take their turns.');
       }
     } else if (kind === 'hands') {
-      const top = mindyMatches.slice(0, 3);
+      const top = playerMatches.slice(0, 3);
       setCoachAnswer(
         top
           .map(
@@ -883,7 +1136,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           .join('\n')
       );
     } else if (kind === 'safe') {
-      const sel = mindy.concealed.find((t) => t.id === selectedIds[0]);
+      const sel = player.concealed.find((t) => t.id === selectedIds[0]);
       if (!sel) {
         setCoachAnswer('Tap any tile on your rack first, then ask me if it is safe to discard!');
       } else if (discardAdvice) {
@@ -894,7 +1147,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       }
     } else {
       setCoachAnswer(
-        'Quick American Mah Jongg Cheat Sheet:\n• 14 tiles wins Mah Jongg.\n• Jokers ONLY go in sets of 3+ (never Pairs or Singles, and never pass in Charleston!).\n• You can only call a discard to expose a Pung/Kong/Quint on an (X) hand — or to win Mah Jongg!\n• Soap (White Dragon) also counts as "0" in 2026 hands.'
+        'Quick American Mah Jongg Cheat Sheet:\n• 14 tiles wins Mah Jongg.\n• Jokers ONLY go in sets of 3+ (never Pairs or Singles, and never pass in Charleston!).\n• On the 3rd pass of each Charleston, you may Blind Pass 1–3 unseen tiles.\n• Soap (White Dragon) also counts as "0" in 2026 hands.'
       );
     }
   };
@@ -919,30 +1172,28 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
 
   const selectedTile =
     selectedIds.length === 1
-      ? mindy.concealed.find((t) => t.id === selectedIds[0]) || null
+      ? player.concealed.find((t) => t.id === selectedIds[0]) || null
       : null;
 
-  // For the plain-English Whisper Bar, always show the most recently tapped tile (even during Charleston!)
   const inspectedTile =
     selectedIds.length > 0
-      ? mindy.concealed.find((t) => t.id === selectedIds[selectedIds.length - 1]) || null
+      ? player.concealed.find((t) => t.id === selectedIds[selectedIds.length - 1]) || null
       : null;
 
-  // Ensure a pinned hand always shows first in the Guided Top-2 cards!
   const guidedTopTwo = useMemo(() => {
-    if (!pinnedHandId) return mindyMatches.slice(0, 2);
-    const pinned = mindyMatches.find((m) => m.hand.id === pinnedHandId);
-    if (!pinned) return mindyMatches.slice(0, 2);
-    const others = mindyMatches.filter((m) => m.hand.id !== pinnedHandId);
+    if (!pinnedHandId) return playerMatches.slice(0, 2);
+    const pinned = playerMatches.find((m) => m.hand.id === pinnedHandId);
+    if (!pinned) return playerMatches.slice(0, 2);
+    const others = playerMatches.filter((m) => m.hand.id !== pinnedHandId);
     return [pinned, ...others.slice(0, 1)];
-  }, [mindyMatches, pinnedHandId]);
+  }, [playerMatches, pinnedHandId]);
 
-  const isMindyDiscardTurn =
+  const isPlayerDiscardTurn =
     game.phase === 'playing' && game.activeSeat === 0 && game.turnStep === 'need_discard';
 
   const coachHighlightIds = useMemo(() => {
     if (!coachPeekOpen) return new Set<string>();
-    if (game.phase === 'charleston' && charlestonAdvice) {
+    if ((game.phase === 'charleston' || game.phase === 'courtesy') && charlestonAdvice) {
       return new Set(charlestonAdvice.passTileIds);
     }
     if (discardAdvice) {
@@ -951,36 +1202,23 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
     return new Set<string>();
   }, [coachPeekOpen, game.phase, charlestonAdvice, discardAdvice]);
 
+  const hasMatchPoints = game.matchScores.some((s) => s > 0) || game.matchHandNumber > 1;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} className="animate-in">
       <ConfettiBurst active={game.phase === 'finished' && game.winner?.seatIndex === 0} />
+
       {/* Top Table Control Strip */}
       <div className="felt-panel table-controls-bar">
-        {/* Graduated Coach Mode Selector */}
         <div className="coach-mode-row" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           <span className="hide-mobile" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#c4ddd0', textTransform: 'uppercase', letterSpacing: '0.04em', marginRight: 2 }}>
             Coach:
           </span>
           {(
             [
-              {
-                id: 'guided',
-                label: 'Guided',
-                shortLabel: 'Guided',
-                hint: 'Novice-friendly: shows your top 2 closest Card hands, Coach Peek, Undo, and helpful nudges.',
-              },
-              {
-                id: 'nudge',
-                label: 'Gentle Nudge',
-                shortLabel: 'Nudge',
-                hint: 'Intermediate: keeps the screen clean and only speaks up if you are about to make a big blunder.',
-              },
-              {
-                id: 'club',
-                label: 'Club Mode',
-                shortLabel: 'Club',
-                hint: 'Advanced: training wheels off! Play like a real club game, then review key turning points after the hand.',
-              },
+              { id: 'guided', label: 'Guided', shortLabel: 'Guided', hint: 'Novice-friendly: shows your closest Card hands, Coach Peek, Undo, and helpful nudges.' },
+              { id: 'nudge', label: 'Gentle Nudge', shortLabel: 'Nudge', hint: 'Intermediate: stays quiet unless you are about to make a big blunder.' },
+              { id: 'club', label: 'Club Mode', shortLabel: 'Club', hint: 'Advanced: training wheels off! Review key turning points after the hand.' },
             ] as { id: CoachMode; label: string; shortLabel: string; hint: string }[]
           ).map((m) => (
             <SmartHint key={m.id} title={`${m.label} Mode`} text={m.hint}>
@@ -1001,7 +1239,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           ))}
         </div>
 
-        {/* Table Tools: X-Ray, Card, Ask Coach, New Hand */}
         <div className="table-tools-row" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           <SmartHint
             title="X-Ray Mode"
@@ -1062,7 +1299,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             <button
               type="button"
               className="icon-pill"
-              onClick={handleNewGame}
+              onClick={() => handleDealNextHand(true)}
               aria-label="New Deal"
             >
               <RefreshCw size={15} />
@@ -1072,7 +1309,34 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         </div>
       </div>
 
-      {/* Opponents Row: Bea, Ruth, Evelyn — sleek 3-column row on BOTH desktop and phone! */}
+      {/* 4-Hand Match Scoreboard Strip (appears once match has started / points scored) */}
+      {hasMatchPoints && (
+        <div
+          className="felt-panel"
+          style={{
+            padding: '6px 12px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: '0.8rem',
+          }}
+        >
+          <span style={{ color: 'var(--gold-bright)', fontWeight: 700 }}>
+            4-Hand Match · Hand {game.matchHandNumber} of 4
+          </span>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', color: '#e6f3ec' }}>
+            {game.seats.map((s, idx) => (
+              <span key={s.seatIndex}>
+                <strong>{s.name}:</strong> {game.matchScores[idx]}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Opponents Row: Bea, Ruth, Evelyn */}
       <div className={`opponents-grid ${xrayMode ? 'xray-expanded' : ''}`}>
         {game.seats.slice(1).map((opp) => {
           const isTurn = game.phase === 'playing' && game.activeSeat === opp.seatIndex;
@@ -1091,16 +1355,17 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                   <strong style={{ fontSize: '0.92rem', color: isTurn ? 'var(--gold-bright)' : 'var(--cream)' }}>
                     {opp.name}
                   </strong>
-                  <span className="opponent-wind-label" style={{ fontSize: '0.74rem', color: '#b5d1c3' }}>({opp.windLabel})</span>
+                  <span className="opponent-wind-label" style={{ fontSize: '0.74rem', color: '#b5d1c3' }}>
+                    ({opp.windLabel})
+                  </span>
                 </div>
                 <span style={{ fontSize: '0.72rem', color: '#cde2d8', fontWeight: 600, flexShrink: 0 }}>
                   {opp.concealed.length}
                 </span>
               </div>
 
-              {/* Opponent Exposed Melds (Always Visible!) */}
               {opp.exposures.length > 0 ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: xrayMode ? 8 : 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: xrayMode ? 8 : 0 }}>
                   {opp.exposures.map((m) => (
                     <div
                       key={m.id}
@@ -1120,13 +1385,12 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 </div>
               ) : (
                 !xrayMode && (
-                  <div style={{ fontSize: '0.78rem', color: '#9abdb0', fontStyle: 'italic' }}>
-                    No exposures yet
+                  <div style={{ fontSize: '0.75rem', color: '#9abdb0', fontStyle: 'italic' }}>
+                    No exposures
                   </div>
                 )
               )}
 
-              {/* X-Ray View of Opponent's Hidden Rack */}
               {xrayMode && (
                 <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed rgba(255,255,255,0.18)' }}>
                   {oppTarget && (
@@ -1146,7 +1410,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         })}
       </div>
 
-      {/* Center Table: Status Banner + Wall Counter + Discard Pool */}
+      {/* Center Table: Status + Wall + Discards */}
       <div className="felt-panel table-status-panel" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div className="table-note-text" style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--cream)', lineHeight: 1.32 }}>
@@ -1154,7 +1418,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           </div>
           <SmartHint
             title="The Wall"
-            text="The stack of face-down tiles still left to draw. If it reaches 0 before anyone wins, the round ends in a friendly draw (a Wall Game)."
+            text="The remaining face-down tiles to draw. If it reaches 0 before anyone wins, the round ends in a friendly Wall Game."
           >
             <span className="pill-tag" style={{ background: 'rgba(255,255,255,0.12)', color: '#e6f3ec', flexShrink: 0 }}>
               Wall: {game.wall.length}
@@ -1162,7 +1426,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           </SmartHint>
         </div>
 
-        {/* Discard Pool */}
         {game.discardPool.length > 0 && (
           <div>
             <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#a8cab9', fontWeight: 700, marginBottom: 6 }}>
@@ -1182,6 +1445,28 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         )}
       </div>
 
+      {/* ========== STOP OR 2ND CHARLESTON DECISION CARD ========== */}
+      {game.phase === 'charleston_choice' && (
+        <div className="paper-card animate-in" style={{ padding: 16, border: '2.5px solid var(--gold)' }}>
+          <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: 4 }}>
+            1st Charleston Complete — Stop or Keep Passing?
+          </div>
+          <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: 'var(--ink-muted)' }}>
+            {playerMatches[0] && playerMatches[0].matchedCount >= 9
+              ? `Coach tip: You already have ${playerMatches[0].matchedCount}/14 matched for ${playerMatches[0].hand.section} — calling STOP protects your hand!`
+              : 'Coach tip: If you still have 4+ unwanted tiles, a 2nd Charleston gives you 9 fresh tiles!'}
+          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary" onClick={handleStopAfterFirstCharleston}>
+              STOP & Start Playing
+            </button>
+            <button type="button" className="btn btn-emerald" onClick={handleStartSecondCharleston}>
+              Do 2nd Charleston (Left → Across → Right)
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ========== FINISHED HAND BANNER + COFFEE BREAK REVIEW ========== */}
       {game.phase === 'finished' && (
         <div className="paper-card animate-in" style={{ padding: 'clamp(18px, 3vw, 28px)', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1191,7 +1476,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
               <h2 style={{ fontSize: '1.6rem' }}>
                 {game.winner
                   ? game.winner.seatIndex === 0
-                    ? 'MAH JONGG, MINDY! You Won!'
+                    ? `MAH JONGG, ${playerName.toUpperCase()}! You Won!`
                     : `${game.seats[game.winner.seatIndex].name} Won This Hand`
                   : 'Wall Game — Friendly Draw!'}
               </h2>
@@ -1199,6 +1484,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 <p style={{ margin: '2px 0 0', color: 'var(--ink-muted)' }}>
                   Winning Hand: <strong>{game.winner.match.hand.section}</strong> —{' '}
                   {formatHandTokensText(game.winner.match.hand)} ({game.winner.match.hand.points} pts)
+                  {game.winner.seatIndex === 0 && ' · ★ Passport Stamped!'}
                 </p>
               )}
             </div>
@@ -1217,7 +1503,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             </div>
           )}
 
-          {/* Coffee Break Review */}
           <div style={{ background: '#f6efe0', borderRadius: 16, padding: 16 }}>
             <h3 style={{ fontSize: '1.15rem', marginBottom: 8 }}>☕ Coffee Break Review</h3>
             {game.reviewNotes.length > 0 ? (
@@ -1239,28 +1524,31 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
               </div>
             ) : (
               <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--ink-muted)' }}>
-                Clean, steady hand, Mindy! Zero major blunders spotted — you kept your Jokers safe and played with poise.
+                Clean, steady hand, {playerName}! Zero major blunders spotted — you kept your Jokers safe and played with poise.
               </p>
             )}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-primary btn-lg" onClick={handleNewGame}>
-              <RefreshCw size={18} /> Deal Next Hand
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => handleDealNextHand(false)}>
+              <RefreshCw size={18} />{' '}
+              {game.matchHandNumber < 4
+                ? `Deal Hand ${game.matchHandNumber + 1} of 4`
+                : 'Start Fresh 4-Hand Match'}
             </button>
           </div>
         </div>
       )}
 
       {/* ========== CALL OPPORTUNITY BANNER ========== */}
-      {mindyCallOptions.length > 0 && game.lastDiscard && (
+      {callOptions.length > 0 && game.lastDiscard && (
         <div className="paper-card animate-in" style={{ padding: 16, border: '3px solid var(--gold)' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <MahjongTile tile={game.lastDiscard.tile} size="sm" suggested />
               <div>
                 <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--ink)' }}>
-                  {mindyCallOptions[0].kind === 'mahjongg'
+                  {callOptions[0].kind === 'mahjongg'
                     ? '🎉 YOU CAN CALL FOR MAH JONGG!'
                     : `Call ${tileDisplayName(game.lastDiscard.tile.code)}?`}
                 </div>
@@ -1271,12 +1559,12 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {mindyCallOptions.map((opt, idx) => (
+              {callOptions.map((opt, idx) => (
                 <button
                   key={idx}
                   type="button"
                   className={`btn ${opt.kind === 'mahjongg' ? 'btn-primary btn-lg' : 'btn-emerald'}`}
-                  onClick={() => handleMindyCall(opt)}
+                  onClick={() => handleCall(opt)}
                 >
                   {opt.kind === 'mahjongg' ? '🎉 CALL MAH JONGG!' : opt.description}
                 </button>
@@ -1286,7 +1574,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 className="btn btn-paper"
                 onClick={() => {
                   sound.select();
-                  resolveCallWindowAfterMindyPass();
+                  resolveCallWindowAfterPass();
                 }}
               >
                 Pass
@@ -1297,35 +1585,35 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       )}
 
       {/* ========== SELF-PICK MAH JONGG / JOKER EXCHANGE BANNERS ========== */}
-      {mindySelfMahJongg && (
+      {selfMahJongg && (
         <div className="paper-card animate-in" style={{ padding: 16, border: '3px solid var(--gold)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: '1.15rem', color: '#145a38' }}>
-              🎉 You completed {mindySelfMahJongg.hand.section}!
+              🎉 You completed {selfMahJongg.hand.section}!
             </div>
             <div style={{ fontSize: '0.9rem', color: 'var(--ink-muted)' }}>
-              {formatHandTokensText(mindySelfMahJongg.hand)} ({mindySelfMahJongg.target.label})
+              {formatHandTokensText(selfMahJongg.hand)} ({selfMahJongg.target.label})
             </div>
           </div>
-          <button type="button" className="btn btn-primary btn-lg" onClick={handleMindySelfMahJongg}>
+          <button type="button" className="btn btn-primary btn-lg" onClick={handleSelfMahJongg}>
             🎉 DECLARE MAH JONGG!
           </button>
         </div>
       )}
 
-      {mindyJokerSwaps.length > 0 && !mindySelfMahJongg && (
+      {jokerSwaps.length > 0 && !selfMahJongg && (
         <div className="coach-whisper success animate-in">
           <div className="coach-avatar">★</div>
           <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div>
               <strong>Free Joker Available!</strong> You hold a{' '}
-              <strong>{tileDisplayName(mindyJokerSwaps[0].naturalTile.code)}</strong> that swaps directly for{' '}
-              <strong>{mindyJokerSwaps[0].ownerName}'s</strong> exposed Joker!
+              <strong>{tileDisplayName(jokerSwaps[0].naturalTile.code)}</strong> that swaps directly for{' '}
+              <strong>{jokerSwaps[0].ownerName}'s</strong> exposed Joker!
             </div>
             <button
               type="button"
               className="btn btn-emerald btn-sm"
-              onClick={() => handleMindyJokerExchange(mindyJokerSwaps[0])}
+              onClick={() => handleJokerExchange(jokerSwaps[0])}
             >
               ★ Swap for Joker!
             </button>
@@ -1356,7 +1644,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
               <button
                 type="button"
                 className="btn btn-paper btn-sm"
-                onClick={() => executeMindyDiscard(pendingNudge.tile, true)}
+                onClick={() => executeDiscard(pendingNudge.tile, true)}
               >
                 Discard {tileShortName(pendingNudge.tile.code)} Anyway
               </button>
@@ -1369,21 +1657,24 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         <div className="coach-whisper warning animate-in">
           <div className="coach-avatar">M</div>
           <div>
-            <strong>Keep your Joker!</strong> Never pass a Joker during the Charleston — pick 3 regular tiles instead.
+            <strong>Keep your Joker!</strong> Never pass a Joker during the Charleston or Courtesy Pass — pick regular tiles instead.
           </div>
         </div>
       )}
 
-      {/* ========== COACH PEEK WHISPER (ON-DEMAND) ========== */}
+      {/* ========== COACH PEEK WHISPER ========== */}
       {coachPeekOpen && (charlestonAdvice || discardAdvice) && (
         <div className="coach-whisper animate-in">
           <div className="coach-avatar">M</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, marginBottom: 2 }}>
-              Coach Peek: {game.phase === 'charleston' ? charlestonAdvice?.headline : discardAdvice?.headline}
+              Coach Peek:{' '}
+              {game.phase === 'charleston' || game.phase === 'courtesy'
+                ? charlestonAdvice?.headline
+                : discardAdvice?.headline}
             </div>
             <div style={{ fontSize: '0.94rem' }}>
-              {game.phase === 'charleston'
+              {game.phase === 'charleston' || game.phase === 'courtesy'
                 ? charlestonAdvice?.explanation
                 : discardAdvice?.explanation}
             </div>
@@ -1399,7 +1690,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         </div>
       )}
 
-      {/* ========== MINDY'S GUIDED TOP-2 CARD TRACKER ========== */}
+      {/* ========== GUIDED TOP-2 CARD TRACKER ========== */}
       {coachMode === 'guided' && game.phase !== 'finished' && guidedTopTwo.length > 0 && (
         <div className="guided-cards-grid">
           {guidedTopTwo.map((m, i) => {
@@ -1447,11 +1738,11 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         </div>
       )}
 
-      {/* ========== PLAIN-ENGLISH TILE WHISPER BAR (GREAT ON PHONE & DESKTOP) ========== */}
+      {/* ========== PLAIN-ENGLISH TILE WHISPER BAR ========== */}
       {hintsEnabled && inspectedTile && game.phase !== 'finished' && (() => {
         const info = describeTilePlainEnglish(
           inspectedTile,
-          coachMode !== 'club' ? (discardAdvice?.topMatch || guidedTopTwo[0] || mindyMatches[0]) : null,
+          coachMode !== 'club' ? (discardAdvice?.topMatch || guidedTopTwo[0] || playerMatches[0]) : null,
           coachMode !== 'club' ? discardAdvice?.dangerMap[inspectedTile.code] : undefined
         );
         return (
@@ -1470,12 +1761,11 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         );
       })()}
 
-      {/* ========== MINDY'S WOODEN RACK & EXPOSURES ========== */}
+      {/* ========== PLAYER'S WOODEN RACK & EXPOSURES ========== */}
       <div className="wood-rack">
-        {/* Mindy's Exposed Melds sitting neatly atop her rack */}
-        {mindy.exposures.length > 0 && (
+        {player.exposures.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid rgba(255,224,178,0.22)' }}>
-            {mindy.exposures.map((meld) => (
+            {player.exposures.map((meld) => (
               <div
                 key={meld.id}
                 style={{
@@ -1494,9 +1784,8 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
           </div>
         )}
 
-        {/* Mindy's Concealed Tiles (clean wrapping 2-row grid on mobile, sleek row on desktop!) */}
         <div className="tile-rack-grid">
-          {sortedMindyTiles.map((tile) => {
+          {sortedPlayerTiles.map((tile) => {
             const isSelected = selectedIds.includes(tile.id);
             const isCoachPick = coachHighlightIds.has(tile.id);
             const isNew = tile.id === game.lastDrawnTileId;
@@ -1510,7 +1799,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 freshDraw={isNew}
                 badge={isCoachPick ? 'Coach' : isNew ? 'New' : undefined}
                 badgeTone={isCoachPick ? 'good' : 'gold'}
-                hintMatch={coachMode !== 'club' ? (discardAdvice?.topMatch || mindyMatches[0]) : null}
+                hintMatch={coachMode !== 'club' ? (discardAdvice?.topMatch || playerMatches[0]) : null}
                 hintDanger={coachMode !== 'club' ? discardAdvice?.dangerMap[tile.code] : undefined}
                 onClick={() => handleTileClick(tile)}
               />
@@ -1522,7 +1811,6 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
       {/* ========== PRIMARY ACTION BAR BELOW RACK ========== */}
       {game.phase !== 'finished' && (
         <div className="table-action-bar">
-          {/* Left utility buttons: Sort, Undo, Coach Peek */}
           <div className="table-action-utils" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <SmartHint
               title="Sort Your Rack"
@@ -1551,26 +1839,26 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
               </SmartHint>
             )}
 
-            {coachMode !== 'club' && (game.phase === 'charleston' || isMindyDiscardTurn) && (
-              <SmartHint
-                title="Coach Peek"
-                text="Highlights Coach's top suggested tile(s) in green right on your rack and explains why!"
-              >
-                <button
-                  type="button"
-                  className={`btn btn-sm ${coachPeekOpen ? 'btn-emerald' : 'btn-secondary'}`}
-                  onClick={() => {
-                    sound.select();
-                    setCoachPeekOpen((v) => !v);
-                  }}
+            {coachMode !== 'club' &&
+              (game.phase === 'charleston' || game.phase === 'courtesy' || isPlayerDiscardTurn) && (
+                <SmartHint
+                  title="Coach Peek"
+                  text="Highlights Coach's top suggested tile(s) in green right on your rack and explains why!"
                 >
-                  <Lightbulb size={15} /> Coach Peek
-                </button>
-              </SmartHint>
-            )}
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${coachPeekOpen ? 'btn-emerald' : 'btn-secondary'}`}
+                    onClick={() => {
+                      sound.select();
+                      setCoachPeekOpen((v) => !v);
+                    }}
+                  >
+                    <Lightbulb size={15} /> Coach Peek
+                  </button>
+                </SmartHint>
+              )}
           </div>
 
-          {/* Right primary action button (2-step safe confirm!) */}
           <div className="table-action-primary" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             {game.phase === 'charleston' ? (
               <>
@@ -1589,18 +1877,45 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
                 <button
                   type="button"
                   className="btn btn-primary btn-lg"
-                  disabled={selectedIds.length !== 3}
+                  disabled={!currentCharlestonInfo.allowBlind && selectedIds.length !== 3}
                   onClick={handleConfirmCharlestonPass}
                 >
-                  <Sparkles size={17} /> Pass 3 Tiles ({selectedIds.length}/3)
+                  <Sparkles size={17} />{' '}
+                  {currentCharlestonInfo.allowBlind && selectedIds.length < 3
+                    ? selectedIds.length === 0
+                      ? 'Full Blind Pass (3 Unseen)'
+                      : `Blind Pass (${selectedIds.length} + ${3 - selectedIds.length} Blind)`
+                    : `Pass 3 Tiles (${selectedIds.length}/3)`}
                 </button>
               </>
-            ) : isMindyDiscardTurn ? (
+            ) : game.phase === 'courtesy' ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleSkipCharleston}
+                >
+                  No Thanks — Start Playing
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  disabled={selectedIds.length === 0}
+                  onClick={handleConfirmCourtesyPass}
+                >
+                  Trade {selectedIds.length} Tile{selectedIds.length === 1 ? '' : 's'} with Ruth
+                </button>
+              </>
+            ) : game.phase === 'charleston_choice' ? (
+              <span style={{ fontSize: '0.9rem', color: '#cde2d8', fontWeight: 600 }}>
+                Choose Stop or 2nd Charleston above ↑
+              </span>
+            ) : isPlayerDiscardTurn ? (
               <button
                 type="button"
                 className="btn btn-primary btn-lg"
                 disabled={!selectedTile}
-                onClick={() => selectedTile && executeMindyDiscard(selectedTile)}
+                onClick={() => selectedTile && executeDiscard(selectedTile)}
               >
                 {selectedTile
                   ? `Discard ${tileDisplayName(selectedTile.code)}`
@@ -1608,7 +1923,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
               </button>
             ) : (
               <span style={{ fontSize: '0.9rem', color: '#cde2d8', fontWeight: 600 }}>
-                {mindyCallOptions.length > 0
+                {callOptions.length > 0
                   ? 'Choose Call or Pass above ↑'
                   : 'Tablemates playing...'}
               </span>
@@ -1622,7 +1937,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         <div className="modal-backdrop" onClick={() => setCardModalOpen(false)}>
           <div className="modal-sheet" role="dialog" aria-modal="true" aria-label="Practice Card" onClick={(e) => e.stopPropagation()}>
             <PracticeCardPanel
-              matches={mindyMatches}
+              matches={playerMatches}
               pinnedHandId={pinnedHandId}
               onPinHand={(id) => {
                 sound.select();
@@ -1634,7 +1949,7 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
         </div>
       )}
 
-      {/* ========== ASK COACH MODAL (100% DETERMINISTIC + OPTIONAL GEMINI) ========== */}
+      {/* ========== ASK COACH MODAL ========== */}
       {askModalOpen && (
         <div className="modal-backdrop" onClick={() => setAskModalOpen(false)}>
           <div className="modal-sheet" role="dialog" aria-modal="true" aria-label="Ask Coach" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 540 }}>

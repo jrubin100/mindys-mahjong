@@ -1,0 +1,195 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structure for
+// Mindy's Mah Jongg Table (passwordless cross-device sync via 2-word sync codes):
+//
+// Collection: profiles
+// Document ID: {syncCode} — matches ^[a-z]{3,12}-[a-z]{3,12}$ (e.g., "sunny-pear", "mint-leaf")
+// Access Model:
+//   - No email/password authentication; players link devices with their 2-word sync code.
+//   - No PII (email, phone, address, credentials) is stored in this collection.
+//   - Document enumeration (list) and deletion (delete) are strictly disabled.
+//
+// Fields (all required; no extraneous fields permitted):
+//   - name: string (required, length 1..32) - player display nickname
+//   - syncCode: string (required, immutable, must equal document ID {syncCode}) - 2-word sync code
+//   - completedLevels: list (required, max 20 items) - completed tutorial/lesson IDs
+//   - dailySolved: list (required, max 500 items) - solved Daily Deal identifiers
+//   - passportSections: list (required, max 15 items) - completed Card passport sections
+//   - stats: map (required, exact keys only) - player statistics:
+//       - handsPlayed: int (required, 0..1000000)
+//       - handsWon: int (required, 0..1000000)
+//       - jokerSwaps: int (required, 0..1000000)
+//       - bestScore: int (required, 0..1000000)
+//       - arcadeBest: int (required, 0..1000000)
+//   - prefs: map (required, exact keys only) - table & comfort preferences:
+//       - theme: string (required, enum: 'emerald' | 'walnut' | 'navy')
+//       - largeText: bool (required)
+//       - soundOn: bool (required)
+//       - hintsEnabled: bool (required)
+//       - difficulty: string (required, enum: 'friendly' | 'club' | 'sharks')
+//   - savedGameJson: string (required, length 0..45000) - serialized mid-game state or ""
+//   - updatedAt: int (required, >= 0) - epoch timestamp of last update
+//   - version: int (required, must equal 2) - profile schema version
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Validate 2-word lowercase sync code format (e.g., "sunny-pear")
+    function isValidCode(code) {
+      return code is string &&
+             code.matches('^[a-z]{3,12}-[a-z]{3,12}$');
+    }
+
+    // Validate that a map contains only the allowed keys (prevents schema pollution)
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that a map contains all required keys (prevents field omission)
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate string type and inclusive length bounds (prevents DoS / 1MB payloads)
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    // Validate list type and maximum element count
+    function isValidList(val, maxSize) {
+      return val is list &&
+             val.size() <= maxSize;
+    }
+
+    // Validate non-negative bounded integer stat value
+    function isValidStatInt(val) {
+      return val is int &&
+             val >= 0 &&
+             val <= 1000000;
+    }
+
+    // Ensure specified immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidStats(stats) {
+      let allowedStatsKeys = [
+        'handsPlayed',
+        'handsWon',
+        'jokerSwaps',
+        'bestScore',
+        'arcadeBest'
+      ];
+      return stats is map &&
+             hasOnlyAllowedFields(stats, allowedStatsKeys) &&
+             hasRequiredFields(stats, allowedStatsKeys) &&
+             isValidStatInt(stats.handsPlayed) &&
+             isValidStatInt(stats.handsWon) &&
+             isValidStatInt(stats.jokerSwaps) &&
+             isValidStatInt(stats.bestScore) &&
+             isValidStatInt(stats.arcadeBest);
+    }
+
+    function isValidPrefs(prefs) {
+      let allowedPrefsKeys = [
+        'theme',
+        'largeText',
+        'soundOn',
+        'hintsEnabled',
+        'difficulty'
+      ];
+      return prefs is map &&
+             hasOnlyAllowedFields(prefs, allowedPrefsKeys) &&
+             hasRequiredFields(prefs, allowedPrefsKeys) &&
+             prefs.theme is string &&
+             prefs.theme in ['emerald', 'walnut', 'navy'] &&
+             prefs.difficulty is string &&
+             prefs.difficulty in ['friendly', 'club', 'sharks'] &&
+             prefs.largeText is bool &&
+             prefs.soundOn is bool &&
+             prefs.hintsEnabled is bool;
+    }
+
+    function isValidProfile(data, syncCode) {
+      let allowedKeys = [
+        'name',
+        'syncCode',
+        'completedLevels',
+        'dailySolved',
+        'passportSections',
+        'stats',
+        'prefs',
+        'savedGameJson',
+        'updatedAt',
+        'version'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedKeys) &&
+             hasRequiredFields(data, allowedKeys) &&
+             isValidString(data.name, 1, 32) &&
+             data.syncCode is string &&
+             data.syncCode == syncCode &&
+             isValidList(data.completedLevels, 20) &&
+             isValidList(data.dailySolved, 500) &&
+             isValidList(data.passportSections, 15) &&
+             isValidStats(data.stats) &&
+             isValidPrefs(data.prefs) &&
+             isValidString(data.savedGameJson, 0, 45000) &&
+             data.updatedAt is int &&
+             data.updatedAt >= 0 &&
+             data.version is int &&
+             data.version == 2;
+    }
+
+    // ===============================================================
+    // Default Deny Rule
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /profiles/{syncCode} {
+      // Allow direct lookup only for syntactically valid 2-word sync codes
+      allow get: if isValidCode(syncCode);
+
+      // Never allow listing, querying, or enumerating profiles
+      allow list: if false;
+
+      // Validate full schema on creation
+      allow create: if isValidCode(syncCode) &&
+                       isValidProfile(request.resource.data, syncCode);
+
+      // Validate full schema AND preserve syncCode immutability on update
+      allow update: if isValidCode(syncCode) &&
+                       isValidProfile(request.resource.data, syncCode) &&
+                       resource.data.syncCode == request.resource.data.syncCode &&
+                       areImmutableFieldsUnchanged(['syncCode']);
+
+      // Prevent accidental or malicious profile deletion
+      allow delete: if false;
+    }
+  }
+}
