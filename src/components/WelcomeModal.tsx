@@ -11,9 +11,10 @@ export const WelcomeModal: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleStart = (chosenName?: string) => {
+  const handleStart = () => {
+    if (!nameInput.trim()) return;
     sound.success();
-    finishWelcome((chosenName ?? nameInput).trim() || 'Mindy');
+    finishWelcome(nameInput.trim());
   };
 
   const handleLink = async (e: React.FormEvent) => {
@@ -69,7 +70,7 @@ export const WelcomeModal: React.FC = () => {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && nameInput.trim()) handleStart();
                 }}
-                placeholder="Type your name (e.g., Mindy, Sima...)"
+                placeholder="Type your first name"
                 style={{
                   width: '100%',
                   padding: '13px 15px',
@@ -82,29 +83,11 @@ export const WelcomeModal: React.FC = () => {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
-                Quick pick:
-              </span>
-              {['Mindy', 'Sima'].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="btn btn-paper btn-sm"
-                  onClick={() => {
-                    sound.select();
-                    setNameInput(preset);
-                  }}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
             <button
               type="button"
               className="btn btn-primary btn-lg"
-              onClick={() => handleStart()}
+              disabled={!nameInput.trim()}
+              onClick={handleStart}
               style={{ width: '100%' }}
             >
               <Sparkles size={18} /> Pull Up a Chair →
