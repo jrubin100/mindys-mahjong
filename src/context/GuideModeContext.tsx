@@ -141,6 +141,8 @@ export const SmartHint: React.FC<SmartHintProps> = ({
   const [coords, setCoords] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const delayRef = useRef<number | null>(null);
+  const longPressRef = useRef<number | null>(null);
+  const suppressedClickRef = useRef<boolean>(false);
 
   const computeAndOpen = () => {
     if (!triggerRef.current) return;
@@ -172,7 +174,36 @@ export const SmartHint: React.FC<SmartHintProps> = ({
       window.clearTimeout(delayRef.current);
       delayRef.current = null;
     }
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
     setOpen(false);
+  };
+
+  const handleTouchStart = () => {
+    if (!hintsEnabled || disabled) return;
+    suppressedClickRef.current = false;
+    if (longPressRef.current) window.clearTimeout(longPressRef.current);
+    longPressRef.current = window.setTimeout(() => {
+      suppressedClickRef.current = true;
+      computeAndOpen();
+    }, 420);
+  };
+
+  const handleTouchEnd = () => {
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
+  };
+
+  const handleClickCapture = (e: React.MouseEvent) => {
+    if (suppressedClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressedClickRef.current = false;
+    }
   };
 
   const handleTapExplain = (e: React.MouseEvent) => {
@@ -186,20 +217,21 @@ export const SmartHint: React.FC<SmartHintProps> = ({
   };
 
   useEffect(() => {
-    if (!open || !tapToExplain) return;
+    if (!open) return;
     const dismiss = () => setOpen(false);
     const t = window.setTimeout(() => {
-      window.addEventListener('click', dismiss, { once: true });
-    }, 50);
+      window.addEventListener('pointerdown', dismiss, { once: true });
+    }, 60);
     return () => {
       window.clearTimeout(t);
-      window.removeEventListener('click', dismiss);
+      window.removeEventListener('pointerdown', dismiss);
     };
-  }, [open, tapToExplain]);
+  }, [open]);
 
   useEffect(() => {
     return () => {
       if (delayRef.current) window.clearTimeout(delayRef.current);
+      if (longPressRef.current) window.clearTimeout(longPressRef.current);
     };
   }, []);
 
@@ -209,6 +241,10 @@ export const SmartHint: React.FC<SmartHintProps> = ({
       onMouseEnter={show}
       onMouseLeave={hide}
       onMouseDown={tapToExplain ? undefined : hide}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onTouchMove={handleTouchEnd}
+      onClickCapture={handleClickCapture}
       onClick={tapToExplain ? handleTapExplain : undefined}
       style={{
         display: inline ? 'inline-flex' : 'block',

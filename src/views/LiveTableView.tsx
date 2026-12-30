@@ -39,6 +39,7 @@ import {
   Eye,
   EyeOff,
   HelpCircle,
+  Info,
   Lightbulb,
   RefreshCw,
   RotateCcw,
@@ -1421,9 +1422,14 @@ export const LiveTableView: React.FC<LiveTableViewProps> = ({ onComplete }) => {
             text="The remaining face-down tiles to draw. If it reaches 0 before anyone wins, the round ends in a friendly Wall Game."
             tapToExplain
           >
-            <span className="pill-tag" style={{ background: 'rgba(255,255,255,0.12)', color: '#e6f3ec', flexShrink: 0 }}>
-              Wall: {game.wall.length} ?
-            </span>
+            <button
+              type="button"
+              className="pill-tag"
+              aria-label={`Wall: ${game.wall.length} tiles left. Tap for explanation.`}
+              style={{ background: 'rgba(255,255,255,0.12)', color: '#e6f3ec', flexShrink: 0 }}
+            >
+              Wall: {game.wall.length} <Info size={12} style={{ opacity: 0.85 }} />
+            </button>
           </SmartHint>
         </div>
 
