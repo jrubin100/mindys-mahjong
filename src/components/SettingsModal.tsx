@@ -3,7 +3,7 @@ import { useProfile } from '../context/ProfileContext';
 import { getSavedGeminiKey, saveGeminiKey } from '../engine/geminiCoach';
 import { sound } from '../engine/sound';
 import { TableDifficulty, TableTheme } from '../engine/sync';
-import { Check, Cloud, KeyRound, Sparkles, X } from 'lucide-react';
+import { Check, Cloud, KeyRound, LogOut, Sparkles, X } from 'lucide-react';
 
 export type { TableTheme };
 
@@ -30,7 +30,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenWhatsNew,
   onClose,
 }) => {
-  const { profile, updatePrefs } = useProfile();
+  const { profile, updatePrefs, signOut } = useProfile();
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [apiKey, setApiKey] = useState(() => getSavedGeminiKey());
   const [savedNotice, setSavedNotice] = useState(false);
@@ -135,24 +135,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Sync & Profile Shortcut */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', background: '#eef9f2', border: '1.5px solid #8fd1ae', borderRadius: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '12px 14px', background: '#eef9f2', border: '1.5px solid #8fd1ae', borderRadius: 14 }}>
             <div>
               <div style={{ fontWeight: 700 }}>Sync Phone & Computer</div>
               <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
                 Signed in as <strong>{profile.name}</strong>
               </div>
             </div>
-            <button
-              type="button"
-              className="btn btn-emerald btn-sm"
-              onClick={() => {
-                sound.select();
-                onClose();
-                onOpenSync();
-              }}
-            >
-              <Cloud size={15} /> Sync Code
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-emerald btn-sm"
+                onClick={() => {
+                  sound.select();
+                  onClose();
+                  onOpenSync();
+                }}
+              >
+                <Cloud size={15} /> Sync Code
+              </button>
+              <button
+                type="button"
+                className="btn btn-paper btn-sm"
+                onClick={() => {
+                  sound.select();
+                  onClose();
+                  signOut();
+                }}
+              >
+                <LogOut size={15} /> Sign Out
+              </button>
+            </div>
           </div>
 
           {/* Text Size & Sound */}

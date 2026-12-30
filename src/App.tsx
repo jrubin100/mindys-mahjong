@@ -103,8 +103,8 @@ const AppShell: React.FC = () => {
             )}
 
             <SmartHint
-              title="Sync Phone & Computer"
-              text="View your simple 2-word Sync Code and QR code to keep your phone and computer synced automatically!"
+              title="Sync & Switch Player"
+              text="View your 2-word Sync Code & QR to sync phone and computer, edit your name, or Sign Out / Switch Player."
             >
               <button
                 type="button"

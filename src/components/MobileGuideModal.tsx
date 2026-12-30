@@ -9,6 +9,10 @@ interface MobileGuideModalProps {
 
 const GUIDE_ITEMS = [
   {
+    term: 'Sync & Sign Out (Cloud Icon)',
+    desc: 'Tap the Cloud icon at the top to see your 2-word Sync Code & QR code to link your phone and computer, edit your name, or Sign Out / Switch Player.',
+  },
+  {
     term: 'Tile Hints (Whisper Bar)',
     desc: 'Tap any tile on your rack (or hover on a computer) to see what suit it belongs to, its partner Dragon, and whether it fits your closest Card hand!',
   },
