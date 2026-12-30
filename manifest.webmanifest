@@ -1,0 +1,22 @@
+{
+  "name": "Mindy's Mah Jongg Table",
+  "short_name": "Mindy's MJ",
+  "description": "An interactive American Mah Jongg tutor and tabletop game made for Mindy.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#143d30",
+  "theme_color": "#143d30",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
