@@ -175,6 +175,7 @@ export const SyncDevicesModal: React.FC<SyncDevicesModalProps> = ({ onClose }) =
                 autoCapitalize="characters"
                 style={{
                   flex: 1,
+                  minWidth: 0,
                   padding: '10px 12px',
                   borderRadius: 12,
                   border: '1.5px solid #cbbca0',
@@ -210,6 +211,7 @@ export const SyncDevicesModal: React.FC<SyncDevicesModalProps> = ({ onClose }) =
                 onChange={(e) => setNameDraft(e.target.value)}
                 style={{
                   flex: 1,
+                  minWidth: 0,
                   padding: '9px 12px',
                   borderRadius: 12,
                   border: '1.5px solid #cbbca0',
@@ -247,6 +249,7 @@ export const SyncDevicesModal: React.FC<SyncDevicesModalProps> = ({ onClose }) =
                     placeholder="Friend's first name"
                     style={{
                       flex: 1,
+                      minWidth: 0,
                       padding: '8px 12px',
                       borderRadius: 10,
                       border: '1.5px solid #cbbca0',

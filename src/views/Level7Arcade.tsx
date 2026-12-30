@@ -344,7 +344,7 @@ export const Level7Arcade: React.FC<Level7ArcadeProps> = ({ onComplete, onPlayTa
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
             {sprintPuzzle.choices.map((sec) => {
               const isCorrect = sec === sprintPuzzle.bestSection;
               const isPicked = picked === sec;

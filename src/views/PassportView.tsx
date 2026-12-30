@@ -78,7 +78,7 @@ export const PassportView: React.FC<PassportViewProps> = ({ onPlayTable }) => {
           </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
           {CARD_SECTIONS.map((sec) => {
             const stamped = profile.passportSections.includes(sec);
             return (
